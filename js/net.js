@@ -61,8 +61,11 @@ function normalizeSnapshot(snapshot, fallbackName) {
   const num = (value, fallback) =>
     typeof value === 'number' && Number.isFinite(value) ? value : fallback;
 
+  const mode =
+    snapshot.mode === 'flight' || snapshot.mode === 'menu' ? snapshot.mode : 'nest';
+
   return {
-    mode: snapshot.mode === 'flight' ? 'flight' : 'nest',
+    mode,
     x: num(snapshot.x, 0),
     y: num(snapshot.y, 0),
     z: num(snapshot.z, 0),
@@ -356,11 +359,16 @@ export function createNetClient({ name, onPlayers, onStatus } = {}) {
     return playerName;
   }
 
+  function getId() {
+    return credentials ? credentials.id : null;
+  }
+
   return {
     start,
     stop,
     sendState,
     getStatus,
     getName,
+    getId,
   };
 }
