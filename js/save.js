@@ -43,6 +43,7 @@ export function sanitizeState(merged) {
   const rawGauges = merged.gauges && typeof merged.gauges === 'object' ? merged.gauges : {};
   const rawAudio = merged.audio && typeof merged.audio === 'object' ? merged.audio : {};
   const rawQuests = merged.quests && typeof merged.quests === 'object' ? merged.quests : {};
+  const rawUpgrades = merged.upgrades && typeof merged.upgrades === 'object' ? merged.upgrades : {};
 
   const resources = {};
   for (const key of Object.keys(base.resources)) {
@@ -68,16 +69,32 @@ export function sanitizeState(merged) {
     ambientVolume: clamp(rawAudio.ambientVolume, 0, 1, base.audio.ambientVolume),
   };
 
+  const progress = {};
+  if (rawQuests.progress && typeof rawQuests.progress === 'object' && !Array.isArray(rawQuests.progress)) {
+    for (const [key, value] of Object.entries(rawQuests.progress)) {
+      if (Number.isFinite(value) && value >= 0) {
+        progress[key] = value;
+      }
+    }
+  }
+
   const quests = {
     activeId: typeof rawQuests.activeId === 'string' || rawQuests.activeId === null
       ? rawQuests.activeId
       : base.quests.activeId,
     completed: Array.isArray(rawQuests.completed)
-      ? [...rawQuests.completed]
+      ? [...new Set(rawQuests.completed.filter((id) => typeof id === 'string'))]
       : [...base.quests.completed],
-    progress: rawQuests.progress && typeof rawQuests.progress === 'object' && !Array.isArray(rawQuests.progress)
-      ? { ...rawQuests.progress }
-      : { ...base.quests.progress },
+    progress,
+  };
+
+  const upgrades = {
+    staminaLevel: clamp(
+      Number.isFinite(rawUpgrades.staminaLevel) ? Math.floor(rawUpgrades.staminaLevel) : NaN,
+      0,
+      CONFIG.SHOP.stamina.maxLevel,
+      base.upgrades.staminaLevel,
+    ),
   };
 
   return {
@@ -89,6 +106,7 @@ export function sanitizeState(merged) {
     quality,
     audio,
     quests,
+    upgrades,
   };
 }
 

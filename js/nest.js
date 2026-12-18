@@ -31,6 +31,13 @@ export function createNestController(dragon, camera, state) {
       for (const [k, rate] of Object.entries(CONFIG.NEST.decayPerSec)) {
         state.gauges[k] = Math.max(0, state.gauges[k] - rate * dt);
       }
+      // Garde-fou passif : la faim à 0 draine la santé sans descendre sous le plancher
+      if (state.gauges.hunger <= 0 && state.gauges.health > CONFIG.NEST.healthFloor) {
+        state.gauges.health = Math.max(
+          CONFIG.NEST.healthFloor,
+          state.gauges.health - CONFIG.NEST.hungerHealthDrain * dt
+        );
+      }
       if (!dragging) orbitAngle += dt * 0.12;
       camera.position.set(Math.sin(orbitAngle) * 11, 5.2, Math.cos(orbitAngle) * 11);
       camera.lookAt(0, 1.8, 0);

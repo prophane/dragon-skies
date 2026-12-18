@@ -3,9 +3,9 @@ import { CONFIG } from './config.js';
 
 export function createDragon() {
   const root = new THREE.Group();
-  const bodyMat = new THREE.MeshStandardMaterial({ color: CONFIG.COLORS.dragonBody, flatShading: true, roughness: 0.7 });
+  const bodyMat = new THREE.MeshStandardMaterial({ color: CONFIG.COLORS.dragonBody, flatShading: true, roughness: 0.7, emissive: 0x000000, emissiveIntensity: 0 });
   const bellyMat = new THREE.MeshStandardMaterial({ color: CONFIG.COLORS.dragonBelly, flatShading: true, roughness: 0.75 });
-  const wingMat = new THREE.MeshStandardMaterial({ color: CONFIG.COLORS.dragonWings, flatShading: true, side: THREE.DoubleSide, roughness: 0.65 });
+  const wingMat = new THREE.MeshStandardMaterial({ color: CONFIG.COLORS.dragonWings, flatShading: true, side: THREE.DoubleSide, roughness: 0.65, emissive: 0x000000, emissiveIntensity: 0 });
   const hornMat = new THREE.MeshStandardMaterial({ color: CONFIG.COLORS.dragonHorns, flatShading: true, roughness: 0.5 });
 
   // Corps
@@ -90,6 +90,15 @@ export function createDragon() {
   return {
     root,
     setStageScale(scale) { root.scale.setScalar(scale); },
+    // Flash visuel de dégâts sans altérer les couleurs de base au repos
+    setHurtFlash(intensity) {
+      const v = Math.max(0, Math.min(1, intensity || 0));
+      const hex = v > 0 ? 0xff3b30 : 0x000000;
+      bodyMat.emissive.setHex(hex);
+      bodyMat.emissiveIntensity = v;
+      wingMat.emissive.setHex(hex);
+      wingMat.emissiveIntensity = v;
+    },
     animate(dt, { flapSpeed = 3.5, glide = false } = {}) {
       flapTime += dt * (glide ? 1.2 : flapSpeed);
       const amp = glide ? 0.12 : 0.65;

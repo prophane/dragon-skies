@@ -31,11 +31,16 @@
     <button id="btn-audio-toggle" type="button" aria-label="Couper le son">🔊</button>
   </header>
 
+  <!-- Panneau de quête actif -->
+  <aside id="quest-panel" class="hidden"><div id="quest-title">…</div><div id="quest-reward"></div><div class="bar"><div id="quest-fill"></div></div></aside>
+
   <!-- HUD Mode Vol -->
   <section id="flight-hud" class="hidden">
     <div id="stamina-bar-wrap">
       <span>Endurance</span>
       <div class="bar"><div id="stamina-fill"></div></div>
+      <span>Santé</span>
+      <div class="bar"><div id="flight-health-fill"></div></div>
     </div>
     <div id="flight-controls-hint">
       ZQSD / WASD / Flèches : diriger • Espace : battre des ailes • Shift : accélérer
@@ -64,8 +69,15 @@
       <button id="btn-heal" class="btn-action">Soigner (1 🍓)</button>
       <button id="btn-play" class="btn-action">Jouer</button>
       <button id="btn-sleep" class="btn-action">Dormir</button>
+      <button id="btn-clean" class="btn-action">Toiletter</button>
       <button id="btn-fly" class="btn-primary">Partir en vol</button>
       <button id="btn-reset" class="btn-danger">Réinitialiser</button>
+    </div>
+
+    <div id="nest-shop">
+      <button id="btn-buy-meat" class="btn-shop">Acheter 🥩 (3 🪙)</button>
+      <button id="btn-buy-fruit" class="btn-shop">Acheter 🍓 (4 🪙)</button>
+      <button id="btn-upgrade-stamina" class="btn-shop">Endurance +20 (8 🪙)</button>
     </div>
   </section>
 

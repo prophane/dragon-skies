@@ -39,10 +39,72 @@ export const CONFIG = {
     regenGlide: 8,
     collectRadius: 6,
     worldRadius: 240,
+    invulnSeconds: 1.5,
+    treeDamage: { health: 15, stamina: 20, happiness: 5 },
+    groundDamage: { health: 12, stamina: 15, clean: 5 },
+    emergency: { healthFloor: 20, energyCap: 15, maxCoinLoss: 3 },
   },
   NEST: {
     decayPerSec: { hunger: 0.35, energy: 0.15, happiness: 0.2, clean: 0.18 },
+    hungerHealthDrain: 0.4,
+    healthFloor: 15,
   },
+  SHOP: {
+    meat: { cost: 3 },
+    fruit: { cost: 4 },
+    stamina: { baseCost: 8, stepCost: 6, maxLevel: 3, gainPerLevel: 20 },
+  },
+  // Quêtes séquentielles de progression
+  QUESTS: [
+    {
+      id: 'q_collect_meat',
+      title: 'Chasseur des cimes',
+      desc: 'Ramasse 3 viandes en vol.',
+      event: 'collect_meat',
+      target: 3,
+      reward: { xp: 20, coins: 6 },
+    },
+    {
+      id: 'q_rings_3',
+      title: "Anneaux d'or",
+      desc: "Ramasse 3 anneaux d'or en vol.",
+      event: 'collect_coin',
+      target: 3,
+      reward: { xp: 20, coins: 8 },
+    },
+    {
+      id: 'q_stage_young',
+      title: 'Premières flammes',
+      desc: 'Atteins 60 XP pour devenir Jeune dragon.',
+      mode: 'state',
+      xp: 60,
+      reward: { xp: 15, coins: 10 },
+    },
+    {
+      id: 'q_spend_coins',
+      title: 'Provisions du nid',
+      desc: 'Dépense 5 pièces à la boutique.',
+      event: 'spend_coins',
+      target: 5,
+      reward: { xp: 25, coins: 5 },
+    },
+    {
+      id: 'q_fly_60s',
+      title: 'Maître des courants',
+      desc: 'Cumule 60 secondes de vol.',
+      event: 'flight_time',
+      target: 60,
+      reward: { xp: 35, coins: 12 },
+    },
+    {
+      id: 'q_heal_dragon',
+      title: 'Soins attentifs',
+      desc: 'Soigne ton dragon 2 fois au nid.',
+      event: 'heal_dragon',
+      target: 2,
+      reward: { xp: 45, coins: 15 },
+    },
+  ],
   COLORS: {
     sky: 0x7ec8e3,
     fog: 0xb7e4f9,
@@ -70,5 +132,13 @@ export function defaultState() {
     quality: 'medium',
     audio: { muted: false, masterVolume: 0.75, sfxVolume: 0.85, ambientVolume: 0.6 },
     quests: { activeId: null, completed: [], progress: {} },
+    upgrades: { staminaLevel: 0 },
   };
+}
+
+/**
+ * Calcule l'endurance maximale du dragon en tenant compte des améliorations.
+ */
+export function getMaxStamina(state) {
+  return CONFIG.FLIGHT.maxStamina + (state?.upgrades?.staminaLevel || 0) * CONFIG.SHOP.stamina.gainPerLevel;
 }

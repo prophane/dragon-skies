@@ -1,9 +1,41 @@
 import { CONFIG } from './config.js';
+import { getActiveQuestView } from './quests.js';
 
 export function getStage(xp) {
   let current = CONFIG.STAGES[0];
   for (const s of CONFIG.STAGES) if (xp >= s.minXp) current = s;
   return current;
+}
+
+function getGaugeColor(pct) {
+  if (pct >= 40) return '#4ade80';
+  if (pct >= 20) return '#facc15';
+  return '#ef4444';
+}
+
+function setDisabled(id, disabled) {
+  const el = document.getElementById(id);
+  if (el) el.disabled = Boolean(disabled);
+}
+
+// Met à jour l'encart de quête active dans le HUD
+function renderQuest(state) {
+  const view = getActiveQuestView(state);
+  const titleEl = document.getElementById('quest-title');
+  const rewardEl = document.getElementById('quest-reward');
+  const fillEl = document.getElementById('quest-fill');
+
+  if (titleEl) {
+    titleEl.textContent = view.allDone
+      ? view.title
+      : `${view.title} (${view.current}/${view.target})`;
+  }
+  if (rewardEl) {
+    rewardEl.textContent = view.rewardText || '';
+  }
+  if (fillEl) {
+    fillEl.style.width = `${view.pct}%`;
+  }
 }
 
 export function updateUI(state, mode, staminaPct = 100) {
@@ -14,22 +46,99 @@ export function updateUI(state, mode, staminaPct = 100) {
   document.getElementById('res-fruit').textContent = state.resources.fruit;
   document.getElementById('res-coins').textContent = state.resources.coins;
 
+  const questPanel = document.getElementById('quest-panel');
+  if (questPanel && questPanel.classList.contains('hidden')) {
+    questPanel.classList.remove('hidden');
+  }
+  renderQuest(state);
+
   for (const k of ['hunger', 'energy', 'health', 'happiness', 'clean']) {
     const el = document.getElementById(`g-${k}`);
-    if (el) el.style.width = `${Math.round(state.gauges[k])}%`;
+    if (el) {
+      const val = state.gauges[k];
+      el.style.width = `${Math.round(val)}%`;
+      el.style.backgroundColor = getGaugeColor(val);
+    }
   }
+
   const st = document.getElementById('stamina-fill');
   if (st) st.style.width = `${Math.round(staminaPct)}%`;
+
+  const fh = document.getElementById('flight-health-fill');
+  if (fh) {
+    fh.style.width = `${Math.round(state.gauges.health)}%`;
+    fh.classList.toggle('low', state.gauges.health < 20);
+  }
+
+  const coins = state.resources.coins;
+  setDisabled('btn-feed', state.resources.meat <= 0);
+  setDisabled('btn-heal', state.resources.fruit <= 0);
+  setDisabled('btn-buy-meat', coins < CONFIG.SHOP.meat.cost);
+  setDisabled('btn-buy-fruit', coins < CONFIG.SHOP.fruit.cost);
+
+  const staminaCfg = CONFIG.SHOP.stamina;
+  const staminaLvl = state.upgrades?.staminaLevel || 0;
+  const isMaxStamina = staminaLvl >= staminaCfg.maxLevel;
+  const staminaCost = staminaCfg.baseCost + staminaLvl * staminaCfg.stepCost;
+  const btnUpgrade = document.getElementById('btn-upgrade-stamina');
+  if (btnUpgrade) {
+    btnUpgrade.disabled = isMaxStamina || coins < staminaCost;
+    btnUpgrade.textContent = isMaxStamina
+      ? 'Endurance MAX'
+      : `Endurance +${staminaCfg.gainPerLevel} (${staminaCost} 🪙)`;
+  }
 
   document.getElementById('nest-hud').classList.toggle('hidden', mode !== 'nest');
   document.getElementById('flight-hud').classList.toggle('hidden', mode !== 'flight');
 }
 
-let toastTimer;
-export function showToast(msg) {
+let toastTimer = null;
+let isImportantToastActive = false;
+const importantQueue = [];
+
+function displayToastElement(msg, variant, duration, onDone) {
   const el = document.getElementById('toast');
-  el.textContent = msg;
-  el.classList.remove('hidden');
+  if (!el) {
+    isImportantToastActive = false;
+    importantQueue.length = 0;
+    return;
+  }
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => el.classList.add('hidden'), 1800);
+  el.classList.remove('toast-quest', 'toast-danger', 'hidden');
+  if (variant === 'quest' || variant === 'toast-quest') el.classList.add('toast-quest');
+  else if (variant === 'danger' || variant === 'toast-danger') el.classList.add('toast-danger');
+  el.textContent = msg;
+
+  toastTimer = setTimeout(() => {
+    el.classList.add('hidden');
+    el.classList.remove('toast-quest', 'toast-danger');
+    onDone();
+  }, duration);
+}
+
+function displayNextImportantToast() {
+  if (importantQueue.length === 0) {
+    isImportantToastActive = false;
+    toastTimer = null;
+    return;
+  }
+  isImportantToastActive = true;
+  const { msg, variant } = importantQueue.shift();
+  displayToastElement(msg, variant, 2800, displayNextImportantToast);
+}
+
+// Affiche un toast temporaire ; les toasts importants passent en file FIFO
+export function showToast(msg, options = {}) {
+  const { important = false, variant = '' } = options;
+  if (important) {
+    importantQueue.push({ msg, variant });
+    if (!isImportantToastActive) {
+      displayNextImportantToast();
+    }
+    return;
+  }
+  if (isImportantToastActive) return;
+  displayToastElement(msg, variant, 1800, () => {
+    toastTimer = null;
+  });
 }

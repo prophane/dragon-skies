@@ -7,6 +7,7 @@ import { createFlightController } from './flight.js';
 import { createNestController } from './nest.js';
 import { getStage, updateUI, showToast } from './ui.js';
 import { createAudioEngine } from './audio.js';
+import { ensureActiveQuest, checkStateQuests, recordQuestEvent } from './quests.js';
 
 const canvas = document.getElementById('game-canvas');
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
@@ -25,6 +26,31 @@ const dragon = createDragon();
 dragon.setStageScale(getStage(state.xp).scale);
 scene.add(dragon.root);
 
+function formatQuestReward(reward) {
+  const parts = [];
+  if (reward?.xp > 0) parts.push(`+${reward.xp} XP`);
+  if (reward?.coins > 0) parts.push(`+${reward.coins} pièces`);
+  return parts.join(', ');
+}
+
+function notifyValidatedQuests(validated) {
+  if (!validated || validated.length === 0) return false;
+  for (const q of validated) {
+    const rewardText = formatQuestReward(q.reward);
+    const msg = rewardText
+      ? `Quête terminée : ${q.title} (${rewardText})`
+      : `Quête terminée : ${q.title}`;
+    showToast(msg, { important: true, variant: 'quest' });
+  }
+  dragon.setStageScale(getStage(state.xp).scale);
+  audio.playQuestComplete();
+  saveState(state);
+  return true;
+}
+
+ensureActiveQuest(state);
+notifyValidatedQuests(checkStateQuests(state));
+
 let nestWorld = createNestWorld(state.quality);
 let flightWorld = createFlightWorld(state.quality);
 scene.add(nestWorld.group);
@@ -36,9 +62,26 @@ const flightCtrl = createFlightController(dragon, camera, state, {
     const label = type === 'meat' ? '+1 Viande' : type === 'fruit' ? '+1 Fruit' : '+1 Pièce';
     showToast(label);
     dragon.setStageScale(getStage(state.xp).scale);
-    saveState(state);
+    const validated = recordQuestEvent(state, `collect_${type}`, 1);
+    const stateValidated = checkStateQuests(state);
+    if (stateValidated.length > 0) validated.push(...stateValidated);
+    if (!notifyValidatedQuests(validated)) saveState(state);
   },
   onFlap: (boosting) => audio.playFlap(boosting ? 1.25 : 1),
+  onHit: (kind) => {
+    audio.playHit();
+    showToast(kind === 'ground' ? 'Choc au sol !' : 'Aïe !');
+  },
+  onEmergencyReturn: () => {
+    const em = CONFIG.FLIGHT.emergency;
+    state.gauges.health = Math.max(state.gauges.health, em.healthFloor);
+    state.gauges.energy = Math.min(state.gauges.energy, em.energyCap);
+    state.resources.coins = Math.max(0, state.resources.coins - em.maxCoinLoss);
+    dragon.setHurtFlash(0);
+    setMode('nest');
+    showToast("Dragon épuisé ! Retour d'urgence au nid.", { important: true, variant: 'danger' });
+    saveState(state);
+  },
 });
 nestCtrl.enter();
 
@@ -80,6 +123,7 @@ function setMode(next) {
     nestWorld = createNestWorld(state.quality);
     scene.add(nestWorld.group);
     nestCtrl.enter();
+    dragon.setHurtFlash(0);
     audio.setWind(0.08);
     saveState(state);
   }
@@ -100,7 +144,22 @@ btnAudioToggle.onclick = () => {
 };
 
 // Boutons UI
-document.getElementById('btn-fly').onclick = () => setMode('flight');
+function buySupply(resKey, cost, label) {
+  if (state.resources.coins < cost) return;
+  state.resources.coins -= cost;
+  state.resources[resKey] += 1;
+  audio.playCollect('coin');
+  showToast(label);
+  const validated = recordQuestEvent(state, 'spend_coins', cost);
+  if (!notifyValidatedQuests(validated)) saveState(state);
+  updateUI(state, mode);
+}
+
+document.getElementById('btn-fly').onclick = () => {
+  if (state.gauges.health < 20) return showToast('Dragon trop faible pour voler');
+  if (state.gauges.energy < 15) return showToast('Dragon trop fatigué');
+  setMode('flight');
+};
 document.getElementById('btn-return-nest').onclick = () => setMode('nest');
 document.getElementById('btn-feed').onclick = () => {
   if (state.resources.meat <= 0) return showToast('Pas assez de viande !');
@@ -108,23 +167,35 @@ document.getElementById('btn-feed').onclick = () => {
   state.gauges.hunger = Math.min(100, state.gauges.hunger + 25);
   state.xp += 8;
   dragon.setStageScale(getStage(state.xp).scale);
-  saveState(state);
   showToast('Miam ! +8 XP');
+  const validated = recordQuestEvent(state, 'feed_dragon', 1);
+  const stateValidated = checkStateQuests(state);
+  if (stateValidated.length > 0) validated.push(...stateValidated);
+  if (!notifyValidatedQuests(validated)) saveState(state);
 };
 document.getElementById('btn-heal').onclick = () => {
   if (state.resources.fruit <= 0) return showToast('Pas assez de fruits !');
   state.resources.fruit -= 1;
   state.gauges.health = Math.min(100, state.gauges.health + 30);
-  saveState(state);
   showToast('Dragon soigné !');
+  const validated = recordQuestEvent(state, 'heal_dragon', 1);
+  if (!notifyValidatedQuests(validated)) saveState(state);
 };
 document.getElementById('btn-play').onclick = () => {
   state.gauges.happiness = Math.min(100, state.gauges.happiness + 20);
   state.gauges.energy = Math.max(0, state.gauges.energy - 10);
   state.xp += 4;
   dragon.setStageScale(getStage(state.xp).scale);
-  saveState(state);
   showToast('Le dragon est ravi !');
+  if (!notifyValidatedQuests(checkStateQuests(state))) saveState(state);
+};
+document.getElementById('btn-clean').onclick = () => {
+  state.gauges.clean = Math.min(100, state.gauges.clean + 40);
+  state.gauges.happiness = Math.min(100, state.gauges.happiness + 5);
+  state.xp += 2;
+  dragon.setStageScale(getStage(state.xp).scale);
+  showToast('Dragon tout propre !');
+  if (!notifyValidatedQuests(checkStateQuests(state))) saveState(state);
 };
 document.getElementById('btn-sleep').onclick = () => {
   state.gauges.energy = 100;
@@ -133,8 +204,27 @@ document.getElementById('btn-sleep').onclick = () => {
   saveState(state);
   showToast('Énergie restaurée.');
 };
+document.getElementById('btn-buy-meat').onclick = () => buySupply('meat', CONFIG.SHOP.meat.cost, '+1 Viande achetée');
+document.getElementById('btn-buy-fruit').onclick = () => buySupply('fruit', CONFIG.SHOP.fruit.cost, '+1 Fruit acheté');
+document.getElementById('btn-upgrade-stamina').onclick = () => {
+  const cfg = CONFIG.SHOP.stamina;
+  if (!state.upgrades || typeof state.upgrades !== 'object') {
+    state.upgrades = { staminaLevel: 0 };
+  }
+  const level = state.upgrades.staminaLevel || 0;
+  const cost = cfg.baseCost + level * cfg.stepCost;
+  if (level >= cfg.maxLevel || state.resources.coins < cost) return;
+  state.resources.coins -= cost;
+  state.upgrades.staminaLevel = level + 1;
+  audio.playCollect('coin');
+  showToast('Endurance améliorée !');
+  const validated = recordQuestEvent(state, 'spend_coins', cost);
+  if (!notifyValidatedQuests(validated)) saveState(state);
+  updateUI(state, mode);
+};
 document.getElementById('btn-reset').onclick = () => {
   state = resetState();
+  ensureActiveQuest(state);
   dragon.setStageScale(getStage(state.xp).scale);
   document.getElementById('quality-select').value = state.quality;
   applyQuality(state.quality);
@@ -174,16 +264,20 @@ function loop(now) {
   );
 
   let staminaPct = 100;
+  let flightValidated = null;
   if (mode === 'flight') {
-    const res = flightCtrl.update(dt, flightWorld.collectibles);
+    const res = flightCtrl.update(dt, flightWorld.collectibles, flightWorld);
     audio.setWind(res.speedRatio);
+    dragon.setHurtFlash(res.hurtPct);
     flightWorld.updateParticles(dt);
     staminaPct = res.staminaPct;
+    flightValidated = recordQuestEvent(state, 'flight_time', dt);
   } else {
     nestCtrl.update(dt);
     nestWorld.updateParticles(dt);
   }
   updateUI(state, mode, staminaPct);
+  notifyValidatedQuests(flightValidated);
   renderer.render(scene, camera);
 }
 requestAnimationFrame(loop);

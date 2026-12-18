@@ -26,6 +26,8 @@ export function createAudioEngine(prefs = {}) {
       bindUnlock() {},
       playFlap() {},
       playCollect() {},
+      playHit() {},
+      playQuestComplete() {},
       setWind() {},
       setMuted() {},
       setVolume() {},
@@ -191,6 +193,73 @@ export function createAudioEngine(prefs = {}) {
       const gain = ctx.createGain();
       gain.gain.setValueAtTime(0.001, now);
       gain.gain.exponentialRampToValueAtTime(0.24, now + 0.012);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + dur);
+
+      osc.connect(gain);
+      gain.connect(sfxGain);
+
+      osc.start(now);
+      osc.stop(now + dur);
+    },
+
+    // Impact sourd (bruit filtré + oscillateur sawtooth)
+    playHit() {
+      if (!ctx || ctx.state !== 'running' || !noiseBuffer) return;
+      const now = ctx.currentTime;
+      const dur = 0.24;
+
+      const src = ctx.createBufferSource();
+      src.buffer = noiseBuffer;
+
+      const filter = ctx.createBiquadFilter();
+      filter.type = 'lowpass';
+      filter.frequency.setValueAtTime(220, now);
+      filter.frequency.exponentialRampToValueAtTime(55, now + dur);
+
+      const noiseGain = ctx.createGain();
+      noiseGain.gain.setValueAtTime(0.001, now);
+      noiseGain.gain.exponentialRampToValueAtTime(0.32, now + 0.015);
+      noiseGain.gain.exponentialRampToValueAtTime(0.001, now + dur);
+
+      src.connect(filter);
+      filter.connect(noiseGain);
+      noiseGain.connect(sfxGain);
+
+      src.start(now, Math.random() * 1.5, dur);
+      src.stop(now + dur);
+
+      const osc = ctx.createOscillator();
+      osc.type = 'sawtooth';
+      osc.frequency.setValueAtTime(130, now);
+      osc.frequency.exponentialRampToValueAtTime(55, now + dur);
+
+      const oscGain = ctx.createGain();
+      oscGain.gain.setValueAtTime(0.001, now);
+      oscGain.gain.exponentialRampToValueAtTime(0.24, now + 0.015);
+      oscGain.gain.exponentialRampToValueAtTime(0.001, now + dur);
+
+      osc.connect(oscGain);
+      oscGain.connect(sfxGain);
+
+      osc.start(now);
+      osc.stop(now + dur);
+    },
+
+    // Arpège 3 notes pour la complétion d'une quête
+    playQuestComplete() {
+      if (!ctx || ctx.state !== 'running') return;
+      const now = ctx.currentTime;
+      const dur = 0.36;
+
+      const osc = ctx.createOscillator();
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(523, now);
+      osc.frequency.setValueAtTime(659, now + 0.12);
+      osc.frequency.setValueAtTime(784, now + 0.24);
+
+      const gain = ctx.createGain();
+      gain.gain.setValueAtTime(0.001, now);
+      gain.gain.exponentialRampToValueAtTime(0.24, now + 0.02);
       gain.gain.exponentialRampToValueAtTime(0.001, now + dur);
 
       osc.connect(gain);
