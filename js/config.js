@@ -3,9 +3,9 @@ export const CONFIG = {
   LEGACY_SAVE_KEY: 'dragon_skies_save_v1',
   SAVE_VERSION: 2,
   QUALITY: {
-    low:    { pixelRatio: 1,   fogNear: 28, fogFar: 220, trees: 60,  shadows: false, shadowMapSize: 0,    particles: 0,   nestSegments: 7  },
-    medium: { pixelRatio: 1.5, fogNear: 42, fogFar: 340, trees: 140, shadows: true,  shadowMapSize: 1024, particles: 64,  nestSegments: 12 },
-    high:   { pixelRatio: 2,   fogNear: 60, fogFar: 480, trees: 260, shadows: true,  shadowMapSize: 2048, particles: 144, nestSegments: 18 },
+    low:    { pixelRatio: 1,   fogNear: 28, fogFar: 220, trees: 60,  shadows: false, shadowMapSize: 0,    particles: 0,   nestSegments: 7,  terrainSegs: 36, waterSegs: 1,  rocks: 20, clouds: 8  },
+    medium: { pixelRatio: 1.5, fogNear: 42, fogFar: 340, trees: 140, shadows: true,  shadowMapSize: 1024, particles: 64,  nestSegments: 12, terrainSegs: 56, waterSegs: 28, rocks: 45, clouds: 16 },
+    high:   { pixelRatio: 2,   fogNear: 60, fogFar: 480, trees: 260, shadows: true,  shadowMapSize: 2048, particles: 144, nestSegments: 18, terrainSegs: 72, waterSegs: 44, rocks: 80, clouds: 26 },
   },
   TIME: {
     hoursPerSec: 0.08,
