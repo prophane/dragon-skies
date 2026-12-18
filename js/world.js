@@ -218,7 +218,12 @@ export function createFlightWorld(qualityKey = 'medium') {
   water.position.y = -4;
   group.add(water);
 
-  // Arbres instanciés
+  // Arbres instanciés et grille spatiale 2D XZ (20x20 cellules de 28u sur 560x560)
+  const CELL_SIZE = 28;
+  const GRID_DIM = 20;
+  const HALF_WORLD = size / 2;
+  const treeGrid = Array.from({ length: GRID_DIM * GRID_DIM }, () => []);
+
   const treeCount = q.trees;
   const trunkGeo = new THREE.CylinderGeometry(0.4, 0.6, 4, 5);
   const crownGeo = new THREE.ConeGeometry(2.6, 7, 5);
@@ -237,6 +242,20 @@ export function createFlightWorld(qualityKey = 'medium') {
       dummy.scale.setScalar(s);
       dummy.position.set(x, y + 2 * s, z);
       dummy.rotation.y = Math.random() * Math.PI;
+      const cx = Math.floor((x + HALF_WORLD) / CELL_SIZE);
+      const cz = Math.floor((z + HALF_WORLD) / CELL_SIZE);
+      if (cx >= 0 && cx < GRID_DIM && cz >= 0 && cz < GRID_DIM) {
+        treeGrid[cz * GRID_DIM + cx].push({
+          x,
+          z,
+          baseY: y,
+          crownBaseY: y + 3.0 * s,
+          topY: y + 9.5 * s,
+          trunkR: 0.65 * s,
+          crownR: 2.0 * s,
+          collidable: true,
+        });
+      }
     }
     dummy.updateMatrix();
     trunks.setMatrixAt(i, dummy.matrix);
@@ -245,6 +264,40 @@ export function createFlightWorld(qualityKey = 'medium') {
     crowns.setMatrixAt(i, dummy.matrix);
   }
   group.add(trunks, crowns);
+
+  // Détection de collision cylindrique sans allocation mémoire
+  function testTreeCollision(x, y, z, radius) {
+    const cx = Math.floor((x + HALF_WORLD) / CELL_SIZE);
+    const cz = Math.floor((z + HALF_WORLD) / CELL_SIZE);
+    if (cx < 0 || cx >= GRID_DIM || cz < 0 || cz >= GRID_DIM) {
+      return false;
+    }
+    for (let dz = -1; dz <= 1; dz++) {
+      const nz = cz + dz;
+      if (nz < 0 || nz >= GRID_DIM) continue;
+      const rowOffset = nz * GRID_DIM;
+      for (let dxCell = -1; dxCell <= 1; dxCell++) {
+        const nx = cx + dxCell;
+        if (nx < 0 || nx >= GRID_DIM) continue;
+        const cell = treeGrid[rowOffset + nx];
+        for (let i = 0; i < cell.length; i++) {
+          const tree = cell[i];
+          if (!tree.collidable) continue;
+          const dx = x - tree.x;
+          const dzTree = z - tree.z;
+          const distSq = dx * dx + dzTree * dzTree;
+          if (y >= tree.baseY && y < tree.crownBaseY) {
+            const r = tree.trunkR + radius;
+            if (distSq < r * r) return true;
+          } else if (y >= tree.crownBaseY && y <= tree.topY) {
+            const r = tree.crownR + radius;
+            if (distSq < r * r) return true;
+          }
+        }
+      }
+    }
+    return false;
+  }
 
   // Collectibles (anneaux & ressources) avec matériaux partagés (3 au lieu de 36)
   const collectibles = [];
@@ -290,6 +343,8 @@ export function createFlightWorld(qualityKey = 'medium') {
     group,
     collectibles,
     sharedMaterials,
+    treeGrid,
+    testTreeCollision,
     updateParticles: particles.update,
     dispose: () => disposeGroupResources(group),
   };
