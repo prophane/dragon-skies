@@ -9,6 +9,12 @@ export function createFlightController(dragon, camera, state, callbacks) {
   let pitch = 0;
   let stamina = CONFIG.FLIGHT.maxStamina;
   const velocity = new THREE.Vector3();
+  const _camTarget = new THREE.Vector3();
+  const _lookTarget = new THREE.Vector3();
+  const result = { staminaPct: 100, speedRatio: 0 };
+  const TWO_PI = Math.PI * 2;
+  let flapPhase = 0;
+  let flapCooldown = 0;
 
   const onKeyDown = (e) => { keys[e.code] = true; };
   const onKeyUp = (e) => { keys[e.code] = false; };
@@ -47,6 +53,8 @@ export function createFlightController(dragon, camera, state, callbacks) {
       dragon.root.position.set(0, 32, 0);
       yaw = 0; pitch = 0;
       stamina = CONFIG.FLIGHT.maxStamina;
+      flapPhase = 0;
+      flapCooldown = 0;
     },
     update(dt, collectibles) {
       const turnInput = (keys.KeyA || keys.KeyQ || keys.ArrowLeft ? 1 : 0)
@@ -88,12 +96,37 @@ export function createFlightController(dragon, camera, state, callbacks) {
       if (!boosting && !flapping) stamina += CONFIG.FLIGHT.regenGlide * dt;
       stamina = Math.max(0, Math.min(CONFIG.FLIGHT.maxStamina, stamina));
 
-      dragon.animate(dt, { flapSpeed: boosting ? 9 : flapping ? 7 : 3, glide: !flapping && !boosting });
+      const flapSpeed = boosting ? 9 : flapping ? 7 : 3;
+      dragon.animate(dt, { flapSpeed, glide: !flapping && !boosting });
 
-      // Caméra 3e personne
-      const camOffset = new THREE.Vector3(-Math.sin(yaw) * 16, 7.5, -Math.cos(yaw) * 16);
-      camera.position.lerp(dragon.root.position.clone().add(camOffset), dt * 4.5);
-      camera.lookAt(dragon.root.position.clone().add(new THREE.Vector3(0, 1.5, 0)));
+      // Émission audio synchronisée sur la phase de battement (anti-rebond 0.22 s)
+      flapCooldown = Math.max(0, flapCooldown - dt);
+      if (flapping || boosting) {
+        flapPhase += dt * flapSpeed;
+        if (flapPhase >= TWO_PI) {
+          flapPhase %= TWO_PI;
+          if (flapCooldown <= 0) {
+            flapCooldown = 0.22;
+            callbacks?.onFlap?.(boosting);
+          }
+        }
+      } else {
+        flapPhase = 0;
+      }
+
+      // Caméra 3e personne (sans allocation par frame)
+      _camTarget.set(
+        dragon.root.position.x - Math.sin(yaw) * 16,
+        dragon.root.position.y + 7.5,
+        dragon.root.position.z - Math.cos(yaw) * 16
+      );
+      camera.position.lerp(_camTarget, dt * 4.5);
+      _lookTarget.set(
+        dragon.root.position.x,
+        dragon.root.position.y + 1.5,
+        dragon.root.position.z
+      );
+      camera.lookAt(_lookTarget);
 
       // Collecte
       for (const item of collectibles) {
@@ -103,13 +136,16 @@ export function createFlightController(dragon, camera, state, callbacks) {
           item.userData.active = false;
           item.visible = false;
           const t = item.userData.type;
-          state.resources[t] = (state.resources[t] || 0) + 1;
+          const resKey = t === 'coin' ? 'coins' : t;
+          state.resources[resKey] = (state.resources[resKey] || 0) + 1;
           state.xp += t === 'coin' ? 5 : 4;
-          callbacks.onCollect(t);
+          callbacks?.onCollect?.(t);
         }
       }
 
-      return { staminaPct: (stamina / CONFIG.FLIGHT.maxStamina) * 100 };
+      result.staminaPct = (stamina / CONFIG.FLIGHT.maxStamina) * 100;
+      result.speedRatio = Math.min(1, Math.max(0, speed / CONFIG.FLIGHT.boostSpeed));
+      return result;
     },
     dispose() {
       window.removeEventListener('keydown', onKeyDown);
