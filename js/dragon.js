@@ -26,9 +26,11 @@ export function createDragon() {
   const snout = new THREE.Mesh(new THREE.ConeGeometry(0.62, 1.4, 5), bodyMat);
   snout.rotation.x = Math.PI / 2;
   snout.position.z = 0.55;
+  snout.castShadow = true;
   headGroup.add(snout);
 
   const cranium = new THREE.Mesh(new THREE.DodecahedronGeometry(0.65, 0), bodyMat);
+  cranium.castShadow = true;
   headGroup.add(cranium);
 
   // Cornes
@@ -36,9 +38,11 @@ export function createDragon() {
   const hornL = new THREE.Mesh(hornGeo, hornMat);
   hornL.position.set(0.32, 0.55, -0.2);
   hornL.rotation.set(-0.5, 0, -0.25);
+  hornL.castShadow = true;
   const hornR = hornL.clone();
   hornR.position.x = -0.32;
   hornR.rotation.z = 0.25;
+  hornR.castShadow = true;
   headGroup.add(hornL, hornR);
   root.add(headGroup);
 
@@ -75,6 +79,7 @@ export function createDragon() {
     const size = 0.52 - i * 0.09;
     const mesh = new THREE.Mesh(new THREE.OctahedronGeometry(size, 0), bodyMat);
     mesh.scale.set(0.8, 0.7, 1.4);
+    mesh.castShadow = true;
     seg.add(mesh);
     prev.add(seg);
     tailSegments.push(seg);

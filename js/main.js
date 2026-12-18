@@ -2,33 +2,27 @@ import * as THREE from '../lib/three.module.js';
 import { CONFIG } from './config.js';
 import { loadState, saveState, resetState } from './save.js';
 import { createDragon } from './dragon.js';
-import { createFlightWorld, createNestWorld } from './world.js';
+import { createFlightWorld, createNestWorld, createSkySystem, disposeWorld } from './world.js';
 import { createFlightController } from './flight.js';
 import { createNestController } from './nest.js';
 import { getStage, updateUI, showToast } from './ui.js';
 
 const canvas = document.getElementById('game-canvas');
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 let state = loadState();
 let mode = 'nest';
 
 const scene = new THREE.Scene();
-scene.background = new THREE.Color(CONFIG.COLORS.sky);
-scene.fog = new THREE.Fog(CONFIG.COLORS.fog, 40, CONFIG.QUALITY[state.quality].fogFar);
+const sky = createSkySystem(scene, state.quality);
 
 const camera = new THREE.PerspectiveCamera(60, window.innerWidth / window.innerHeight, 0.5, 650);
-
-// Éclairage low-poly chaleureux
-const hemi = new THREE.HemisphereLight(0xfff4d6, 0x3b6e52, 0.9);
-const sun = new THREE.DirectionalLight(0xffe7b3, 1.15);
-sun.position.set(60, 120, 40);
-scene.add(hemi, sun);
 
 const dragon = createDragon();
 dragon.setStageScale(getStage(state.xp).scale);
 scene.add(dragon.root);
 
-const nestWorld = createNestWorld();
+let nestWorld = createNestWorld(state.quality);
 let flightWorld = createFlightWorld(state.quality);
 scene.add(nestWorld.group);
 
@@ -48,12 +42,17 @@ function applyQuality(qKey) {
   const q = CONFIG.QUALITY[qKey];
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, q.pixelRatio));
   renderer.shadowMap.enabled = q.shadows;
-  scene.fog.far = q.fogFar;
-  if (mode === 'flight') {
-    scene.remove(flightWorld.group);
-    flightWorld = createFlightWorld(qKey);
-    scene.add(flightWorld.group);
-  }
+  sky.setQuality(qKey);
+
+  scene.remove(nestWorld.group);
+  disposeWorld(nestWorld);
+  nestWorld = createNestWorld(qKey);
+
+  scene.remove(flightWorld.group);
+  disposeWorld(flightWorld);
+  flightWorld = createFlightWorld(qKey);
+
+  scene.add(mode === 'flight' ? flightWorld.group : nestWorld.group);
   saveState(state);
 }
 applyQuality(state.quality);
@@ -65,11 +64,15 @@ function setMode(next) {
   if (mode === 'flight') {
     scene.remove(nestWorld.group);
     scene.remove(flightWorld.group);
+    disposeWorld(flightWorld);
     flightWorld = createFlightWorld(state.quality);
     scene.add(flightWorld.group);
     flightCtrl.reset();
   } else {
     scene.remove(flightWorld.group);
+    scene.remove(nestWorld.group);
+    disposeWorld(nestWorld);
+    nestWorld = createNestWorld(state.quality);
     scene.add(nestWorld.group);
     nestCtrl.enter();
     saveState(state);
@@ -106,12 +109,16 @@ document.getElementById('btn-play').onclick = () => {
 document.getElementById('btn-sleep').onclick = () => {
   state.gauges.energy = 100;
   state.gauges.health = Math.min(100, state.gauges.health + 10);
+  state.worldTime = (state.worldTime + CONFIG.TIME.sleepAdvanceHours) % 24;
   saveState(state);
   showToast('Énergie restaurée.');
 };
 document.getElementById('btn-reset').onclick = () => {
   state = resetState();
   dragon.setStageScale(getStage(state.xp).scale);
+  document.getElementById('quality-select').value = state.quality;
+  applyQuality(state.quality);
+  sky.setQuality(state.quality);
   showToast('Sauvegarde réinitialisée.');
 };
 
@@ -132,12 +139,21 @@ function loop(now) {
   const dt = Math.min(0.05, (now - lastTime) / 1000);
   lastTime = now;
 
+  state.worldTime = (state.worldTime + dt * CONFIG.TIME.hoursPerSec) % 24;
+  sky.update(
+    state.worldTime,
+    mode === 'flight' ? dragon.root.position : null,
+    mode === 'flight' ? flightWorld.sharedMaterials : undefined
+  );
+
   let staminaPct = 100;
   if (mode === 'flight') {
     const res = flightCtrl.update(dt, flightWorld.collectibles);
+    flightWorld.updateParticles(dt);
     staminaPct = res.staminaPct;
   } else {
     nestCtrl.update(dt);
+    nestWorld.updateParticles(dt);
   }
   updateUI(state, mode, staminaPct);
   renderer.render(scene, camera);
