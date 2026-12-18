@@ -1,5 +1,5 @@
 import * as THREE from '../lib/three.module.js';
-import { CONFIG } from './config.js';
+import { CONFIG, getMaxStamina } from './config.js';
 import { terrainHeight } from './world.js';
 
 export function createFlightController(dragon, camera, state, callbacks) {
@@ -7,14 +7,38 @@ export function createFlightController(dragon, camera, state, callbacks) {
   const touch = { dx: 0, dy: 0, flap: false };
   let yaw = 0;
   let pitch = 0;
-  let stamina = CONFIG.FLIGHT.maxStamina;
+  let stamina = getMaxStamina(state);
   const velocity = new THREE.Vector3();
   const _camTarget = new THREE.Vector3();
   const _lookTarget = new THREE.Vector3();
-  const result = { staminaPct: 100, speedRatio: 0 };
+  const result = { staminaPct: 100, speedRatio: 0, hurtPct: 0 };
   const TWO_PI = Math.PI * 2;
   let flapPhase = 0;
   let flapCooldown = 0;
+  let invulnTimer = 0;
+  let emergencyTriggered = false;
+
+  function applyCollisionHit(damage, kind) {
+    if (invulnTimer > 0) return;
+    invulnTimer = CONFIG.FLIGHT.invulnSeconds;
+    if (damage.stamina) {
+      stamina = Math.max(0, stamina - damage.stamina);
+    }
+    if (damage.health) {
+      state.gauges.health = Math.max(0, state.gauges.health - damage.health);
+    }
+    if (damage.happiness) {
+      state.gauges.happiness = Math.max(0, state.gauges.happiness - damage.happiness);
+    }
+    if (damage.clean) {
+      state.gauges.clean = Math.max(0, state.gauges.clean - damage.clean);
+    }
+    callbacks?.onHit?.(kind);
+    if (state.gauges.health <= 0 && !emergencyTriggered) {
+      emergencyTriggered = true;
+      callbacks?.onEmergencyReturn?.();
+    }
+  }
 
   const onKeyDown = (e) => { keys[e.code] = true; };
   const onKeyUp = (e) => { keys[e.code] = false; };
@@ -52,11 +76,15 @@ export function createFlightController(dragon, camera, state, callbacks) {
     reset() {
       dragon.root.position.set(0, 32, 0);
       yaw = 0; pitch = 0;
-      stamina = CONFIG.FLIGHT.maxStamina;
+      stamina = getMaxStamina(state);
       flapPhase = 0;
       flapCooldown = 0;
+      invulnTimer = 0;
+      emergencyTriggered = false;
+      result.hurtPct = 0;
     },
-    update(dt, collectibles) {
+    update(dt, collectibles, world) {
+      invulnTimer = Math.max(0, invulnTimer - dt);
       const turnInput = (keys.KeyA || keys.KeyQ || keys.ArrowLeft ? 1 : 0)
                       - (keys.KeyD || keys.ArrowRight ? 1 : 0)
                       - touch.dx;
@@ -76,11 +104,31 @@ export function createFlightController(dragon, camera, state, callbacks) {
 
       dragon.root.position.addScaledVector(velocity, dt);
 
-      // Sol & bord du monde
-      const ground = terrainHeight(dragon.root.position.x, dragon.root.position.z) + 4;
-      if (dragon.root.position.y < ground) dragon.root.position.y = ground;
-      if (dragon.root.position.y > 120) dragon.root.position.y = 120;
-      if (Math.hypot(dragon.root.position.x, dragon.root.position.z) > CONFIG.FLIGHT.worldRadius) {
+      // Collisions sol, arbres & bord du monde
+      const pos = dragon.root.position;
+      const surfaceY = Math.max(-4, terrainHeight(pos.x, pos.z));
+      if (pos.y < surfaceY + 2.4) {
+        if (velocity.y < -2.5) {
+          pos.y = surfaceY + 4.2;
+          pitch = Math.max(0.22, pitch);
+          applyCollisionHit(CONFIG.FLIGHT.groundDamage, 'ground');
+        } else {
+          pos.y = surfaceY + 2.4;
+        }
+      }
+      if (world?.testTreeCollision(pos.x, pos.y, pos.z, 2.5)) {
+        const len = Math.hypot(pos.x, pos.z);
+        if (len > 0.0001) {
+          pos.x += (pos.x / len) * 1.5;
+          pos.z += (pos.z / len) * 1.5;
+        } else {
+          pos.x -= Math.sin(yaw) * 1.5;
+          pos.z -= Math.cos(yaw) * 1.5;
+        }
+        applyCollisionHit(CONFIG.FLIGHT.treeDamage, 'tree');
+      }
+      if (pos.y > 120) pos.y = 120;
+      if (Math.hypot(pos.x, pos.z) > CONFIG.FLIGHT.worldRadius) {
         yaw += Math.PI * 0.6 * dt;
       }
 
@@ -91,10 +139,11 @@ export function createFlightController(dragon, camera, state, callbacks) {
       dragon.root.rotation.z = THREE.MathUtils.lerp(dragon.root.rotation.z, -turnInput * 0.45, dt * 5);
 
       // Endurance
+      const maxStamina = getMaxStamina(state);
       if (boosting) stamina -= CONFIG.FLIGHT.drainBoost * dt;
       if (flapping) stamina -= CONFIG.FLIGHT.drainFlap * dt;
       if (!boosting && !flapping) stamina += CONFIG.FLIGHT.regenGlide * dt;
-      stamina = Math.max(0, Math.min(CONFIG.FLIGHT.maxStamina, stamina));
+      stamina = Math.max(0, Math.min(maxStamina, stamina));
 
       const flapSpeed = boosting ? 9 : flapping ? 7 : 3;
       dragon.animate(dt, { flapSpeed, glide: !flapping && !boosting });
@@ -121,6 +170,14 @@ export function createFlightController(dragon, camera, state, callbacks) {
         dragon.root.position.z - Math.cos(yaw) * 16
       );
       camera.position.lerp(_camTarget, dt * 4.5);
+      const hurtPct = CONFIG.FLIGHT.invulnSeconds > 0
+        ? Math.min(1, Math.max(0, invulnTimer / CONFIG.FLIGHT.invulnSeconds))
+        : 0;
+      if (hurtPct > 0) {
+        const amp = hurtPct * 0.35;
+        camera.position.x += (Math.random() * 2 - 1) * amp;
+        camera.position.y += (Math.random() * 2 - 1) * amp;
+      }
       _lookTarget.set(
         dragon.root.position.x,
         dragon.root.position.y + 1.5,
@@ -143,8 +200,9 @@ export function createFlightController(dragon, camera, state, callbacks) {
         }
       }
 
-      result.staminaPct = (stamina / CONFIG.FLIGHT.maxStamina) * 100;
+      result.staminaPct = maxStamina > 0 ? (stamina / maxStamina) * 100 : 0;
       result.speedRatio = Math.min(1, Math.max(0, speed / CONFIG.FLIGHT.boostSpeed));
+      result.hurtPct = hurtPct;
       return result;
     },
     dispose() {
