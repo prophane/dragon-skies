@@ -119,6 +119,8 @@ export const CONFIG = {
     dragonBelly: 0xf6c96b,
     dragonWings: 0xd9483b,
     dragonHorns: 0xf2ead3,
+    dragonEye: 0xffb703,
+    dragonEyeGlow: 0xff9500,
   },
 };
 
