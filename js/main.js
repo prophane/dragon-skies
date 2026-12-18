@@ -12,6 +12,9 @@ import { ensureActiveQuest, checkStateQuests, recordQuestEvent } from './quests.
 const canvas = document.getElementById('game-canvas');
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.08;
 let hasSave = false;
 try {
   hasSave = Boolean(localStorage.getItem(CONFIG.SAVE_KEY) || localStorage.getItem(CONFIG.LEGACY_SAVE_KEY));
@@ -27,7 +30,7 @@ let sessionStarted = false;
 let mode = 'nest';
 
 const scene = new THREE.Scene();
-const sky = createSkySystem(scene, state.quality);
+const sky = createSkySystem(scene, state.quality, renderer);
 
 const camera = new THREE.PerspectiveCamera(60, window.innerWidth / window.innerHeight, 0.5, 650);
 
@@ -593,6 +596,7 @@ function loop(now) {
   state.worldTime = (state.worldTime + dt * CONFIG.TIME.hoursPerSec) % 24;
   sky.update(
     state.worldTime,
+    camera.position,
     mode === 'flight' ? dragon.root.position : null,
     mode === 'flight' ? flightWorld.sharedMaterials : undefined
   );
