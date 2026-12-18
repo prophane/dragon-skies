@@ -1,5 +1,6 @@
 import * as THREE from '../lib/three.module.js';
 import { CONFIG } from './config.js';
+import { createTextureLibrary } from './textures.js';
 
 export function terrainHeight(x, z) {
   const dist = Math.hypot(x, z);
@@ -318,6 +319,13 @@ function createParticles(count, spreadXZ, spreadY, minY) {
 const CACHED_TEXTURES = new Set();
 const ACTIVE_CLOUD_MATERIALS = new Set();
 
+function registerCachedTextures(texLib) {
+  if (!texLib) return;
+  for (const tex of Object.values(texLib)) {
+    if (tex) CACHED_TEXTURES.add(tex);
+  }
+}
+
 // Palette et couleurs de travail pré-allouées (zéro allocation par sommet / par frame)
 const COLOR_WHITE = new THREE.Color(0xffffff);
 const COLOR_SAND = new THREE.Color(0xd8c690);
@@ -429,6 +437,8 @@ function createTieredPineGeometry() {
   const tPos = top.attributes.position.array;
   const bNorm = bottom.attributes.normal.array;
   const tNorm = top.attributes.normal.array;
+  const bUv = bottom.attributes.uv.array;
+  const tUv = top.attributes.uv.array;
 
   const pos = new Float32Array(bPos.length + tPos.length);
   pos.set(bPos, 0);
@@ -438,9 +448,14 @@ function createTieredPineGeometry() {
   norm.set(bNorm, 0);
   norm.set(tNorm, bNorm.length);
 
+  const uv = new Float32Array(bUv.length + tUv.length);
+  uv.set(bUv, 0);
+  uv.set(tUv, bUv.length);
+
   const merged = new THREE.BufferGeometry();
   merged.setAttribute('position', new THREE.BufferAttribute(pos, 3));
   merged.setAttribute('normal', new THREE.BufferAttribute(norm, 3));
+  merged.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
 
   bottom.dispose();
   top.dispose();
@@ -515,6 +530,8 @@ export function disposeWorld(worldObj) {
 export function createFlightWorld(qualityKey = 'medium') {
   const group = new THREE.Group();
   const q = CONFIG.QUALITY[qualityKey] || CONFIG.QUALITY.medium;
+  const texLib = createTextureLibrary(qualityKey);
+  registerCachedTextures(texLib);
 
   // Terrain low-poly avec couleurs biomiques par sommet (sable, herbe, alpage, roc, neige)
   const size = 560;
@@ -568,7 +585,12 @@ export function createFlightWorld(qualityKey = 'medium') {
 
   const terrain = new THREE.Mesh(
     geo,
-    new THREE.MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: 0.92 })
+    new THREE.MeshStandardMaterial({
+      map: texLib.grass,
+      vertexColors: true,
+      flatShading: true,
+      roughness: 0.92,
+    })
   );
   terrain.receiveShadow = q.shadows;
   group.add(terrain);
@@ -626,7 +648,12 @@ export function createFlightWorld(qualityKey = 'medium') {
   const trunkGeo = new THREE.CylinderGeometry(0.4, 0.6, 4, 5);
   const trunks = new THREE.InstancedMesh(
     trunkGeo,
-    new THREE.MeshStandardMaterial({ color: CONFIG.COLORS.trunk, flatShading: true }),
+    new THREE.MeshStandardMaterial({
+      map: texLib.bark,
+      color: 0xffffff,
+      flatShading: true,
+      roughness: 0.9,
+    }),
     treeCount
   );
 
@@ -637,7 +664,16 @@ export function createFlightWorld(qualityKey = 'medium') {
 
   const crownSpecs = [
     {
-      mesh: new THREE.InstancedMesh(pineGeo, new THREE.MeshStandardMaterial({ color: 0xffffff, flatShading: true }), pineCount),
+      mesh: new THREE.InstancedMesh(
+        pineGeo,
+        new THREE.MeshStandardMaterial({
+          map: texLib.leaves,
+          color: 0xffffff,
+          alphaTest: 0,
+          flatShading: true,
+        }),
+        pineCount
+      ),
       baseColor: COLOR_PINE,
       crownOffsetY: 6.5,
       crownBaseOffset: 3.6,
@@ -645,7 +681,16 @@ export function createFlightWorld(qualityKey = 'medium') {
       crownR: 2.1,
     },
     {
-      mesh: new THREE.InstancedMesh(broadleafGeo, new THREE.MeshStandardMaterial({ color: 0xffffff, flatShading: true }), broadleafCount),
+      mesh: new THREE.InstancedMesh(
+        broadleafGeo,
+        new THREE.MeshStandardMaterial({
+          map: texLib.leaves,
+          color: 0xffffff,
+          alphaTest: 0,
+          flatShading: true,
+        }),
+        broadleafCount
+      ),
       baseColor: COLOR_BROADLEAF,
       crownOffsetY: 5.2,
       crownBaseOffset: 3.25,
@@ -653,7 +698,16 @@ export function createFlightWorld(qualityKey = 'medium') {
       crownR: 2.3,
     },
     {
-      mesh: new THREE.InstancedMesh(firGeo, new THREE.MeshStandardMaterial({ color: 0xffffff, flatShading: true }), firCount),
+      mesh: new THREE.InstancedMesh(
+        firGeo,
+        new THREE.MeshStandardMaterial({
+          map: texLib.leaves,
+          color: 0xffffff,
+          alphaTest: 0,
+          flatShading: true,
+        }),
+        firCount
+      ),
       baseColor: COLOR_FIR,
       crownOffsetY: 6.8,
       crownBaseOffset: 2.55,
@@ -733,7 +787,14 @@ export function createFlightWorld(qualityKey = 'medium') {
   const rockCount = q.rocks || 0;
   if (rockCount > 0) {
     const rockGeo = createDeformedRockGeometry();
-    const rockMat = new THREE.MeshStandardMaterial({ color: 0xffffff, flatShading: true, roughness: 0.92 });
+    const rockMat = new THREE.MeshStandardMaterial({
+      map: texLib.rock,
+      normalMap: texLib.rockNormal,
+      normalScale: new THREE.Vector2(0.45, 0.45),
+      color: 0xffffff,
+      flatShading: true,
+      roughness: 0.95,
+    });
     const rocks = new THREE.InstancedMesh(rockGeo, rockMat, rockCount);
     rocks.castShadow = q.shadows;
     rocks.receiveShadow = q.shadows;
@@ -933,6 +994,8 @@ export function createFlightWorld(qualityKey = 'medium') {
 export function createNestWorld(qualityKey = 'medium') {
   const group = new THREE.Group();
   const q = CONFIG.QUALITY[qualityKey] || CONFIG.QUALITY.medium;
+  const texLib = createTextureLibrary(qualityKey);
+  registerCachedTextures(texLib);
 
   // Falaise du nid avec dégradé vertical (roche sombre -> mousse sommitale)
   const cliffGeo = new THREE.CylinderGeometry(11, 14, 10, q.nestSegments);
@@ -948,7 +1011,14 @@ export function createNestWorld(qualityKey = 'medium') {
   cliffGeo.setAttribute('color', new THREE.BufferAttribute(cliffColors, 3));
   const cliff = new THREE.Mesh(
     cliffGeo,
-    new THREE.MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: 0.85 })
+    new THREE.MeshStandardMaterial({
+      map: texLib.rock,
+      normalMap: texLib.rockNormal,
+      normalScale: new THREE.Vector2(0.45, 0.45),
+      vertexColors: true,
+      flatShading: true,
+      roughness: 0.85,
+    })
   );
   cliff.position.y = -5.5;
   cliff.castShadow = q.shadows;
@@ -957,7 +1027,12 @@ export function createNestWorld(qualityKey = 'medium') {
 
   const nest = new THREE.Mesh(
     new THREE.TorusGeometry(4.2, 1.1, 6, q.nestSegments),
-    new THREE.MeshStandardMaterial({ color: CONFIG.COLORS.nestStraw, flatShading: true, roughness: 0.95 })
+    new THREE.MeshStandardMaterial({
+      map: texLib.bark,
+      color: CONFIG.COLORS.nestStraw,
+      flatShading: true,
+      roughness: 0.95,
+    })
   );
   nest.rotation.x = Math.PI / 2;
   nest.position.y = 0.2;
@@ -968,7 +1043,14 @@ export function createNestWorld(qualityKey = 'medium') {
   // Couronne de 5 à 8 pierres autour du tore de paille
   const stoneCount = qualityKey === 'low' ? 5 : 7;
   const stoneGeo = new THREE.DodecahedronGeometry(0.75);
-  const stoneMat = new THREE.MeshStandardMaterial({ color: CONFIG.COLORS.cliff, flatShading: true, roughness: 0.9 });
+  const stoneMat = new THREE.MeshStandardMaterial({
+    map: texLib.rock,
+    normalMap: texLib.rockNormal,
+    normalScale: new THREE.Vector2(0.45, 0.45),
+    color: CONFIG.COLORS.cliff,
+    flatShading: true,
+    roughness: 0.9,
+  });
   for (let i = 0; i < stoneCount; i++) {
     const angle = (i / stoneCount) * Math.PI * 2 + 0.25;
     const rad = 5.4 + (i % 2) * 0.45;
