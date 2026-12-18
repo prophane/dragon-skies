@@ -14,11 +14,11 @@ export const CONFIG = {
   },
   // Paliers d'éclairage et de ciel sur 24h (24h = alias de 0h pour l'interpolation)
   SKY_KEYFRAMES: [
-    { h: 0,  sky: 0x0d1b3e, fog: 0x162954, sunColor: 0x8ea8e6, hemiSky: 0x263f73, hemiGround: 0x141d2e, sunIntensity: 0.24, hemiIntensity: 0.42 },
+    { h: 0,  sky: 0x0d1b3e, fog: 0x162954, sunColor: 0x8ea8e6, hemiSky: 0x325296, hemiGround: 0x141d2e, sunIntensity: 0.24, hemiIntensity: 0.58 },
     { h: 6,  sky: 0xf4a261, fog: 0xf7c59f, sunColor: 0xffb36b, hemiSky: 0xffcfa3, hemiGround: 0x4f463e, sunIntensity: 0.65, hemiIntensity: 0.60 },
     { h: 12, sky: 0x7ec8e3, fog: 0xb7e4f9, sunColor: 0xfff5e4, hemiSky: 0x9fd8f0, hemiGround: 0x5c7a4e, sunIntensity: 1.10, hemiIntensity: 0.75 },
     { h: 18, sky: 0xe76f51, fog: 0xf2a679, sunColor: 0xff8c52, hemiSky: 0xf0936d, hemiGround: 0x43353a, sunIntensity: 0.55, hemiIntensity: 0.55 },
-    { h: 24, sky: 0x0d1b3e, fog: 0x162954, sunColor: 0x8ea8e6, hemiSky: 0x263f73, hemiGround: 0x141d2e, sunIntensity: 0.24, hemiIntensity: 0.42 },
+    { h: 24, sky: 0x0d1b3e, fog: 0x162954, sunColor: 0x8ea8e6, hemiSky: 0x325296, hemiGround: 0x141d2e, sunIntensity: 0.24, hemiIntensity: 0.58 },
   ],
   STAGES: [
     { id: 'egg',    label: 'Œuf',    minXp: 0,   scale: 0.45 },

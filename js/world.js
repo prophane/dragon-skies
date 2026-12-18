@@ -26,28 +26,173 @@ function buildSkyKeyframes() {
   }));
 }
 
-export function createSkySystem(scene, qualityKey = 'medium') {
+// Crée une texture d'environnement procédurale (IBL) via PMREMGenerator
+function createProceduralEnvTexture(renderer) {
+  if (!renderer) return null;
+  const canvas = document.createElement('canvas');
+  canvas.width = 64;
+  canvas.height = 32;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return null;
+
+  const grad = ctx.createLinearGradient(0, 0, 0, 32);
+  grad.addColorStop(0.0, '#6bb8e8');
+  grad.addColorStop(0.45, '#d6eef9');
+  grad.addColorStop(0.55, '#7a8a6e');
+  grad.addColorStop(1.0, '#2e382d');
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, 64, 32);
+
+  const equirectTex = new THREE.CanvasTexture(canvas);
+  equirectTex.mapping = THREE.EquirectangularReflectionMapping;
+  equirectTex.colorSpace = THREE.SRGBColorSpace;
+
+  const pmrem = new THREE.PMREMGenerator(renderer);
+  const envRT = pmrem.fromEquirectangular(equirectTex);
+  const envTexture = envRT.texture;
+  equirectTex.dispose();
+  pmrem.dispose();
+  return envTexture;
+}
+
+const SKY_VERTEX_SHADER = /* glsl */ `
+  varying vec3 vDir;
+  void main() {
+    vDir = position;
+    gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+  }
+`;
+
+const SKY_FRAGMENT_SHADER = /* glsl */ `
+  uniform vec3 uZenithColor;
+  uniform vec3 uHorizonColor;
+  uniform vec3 uGroundColor;
+  uniform vec3 uSunColor;
+  uniform vec3 uSunDir;
+  uniform float uNightFactor;
+
+  varying vec3 vDir;
+
+  float hash31(vec3 p) {
+    p = fract(p * vec3(443.897, 441.423, 437.195));
+    p += dot(p, p.yzx + 19.19);
+    return fract((p.x + p.y) * p.z);
+  }
+
+  void main() {
+    vec3 dir = normalize(vDir);
+
+    // Dégradé vertical zénith / horizon
+    float h = max(dir.y, 0.0);
+    vec3 skyCol = mix(uHorizonColor, uZenithColor, pow(h, 0.55));
+
+    // Bande chaude rasante à l'aube et au crépuscule
+    float twilight = 1.0 - smoothstep(0.0, 0.35, abs(uSunDir.y));
+    if (twilight > 0.001) {
+      float horizonBand = exp(-abs(dir.y) * 7.0);
+      vec2 dirXZ = dir.xz;
+      vec2 sunXZ = uSunDir.xz;
+      float lenDirXZ = length(dirXZ);
+      float lenSunXZ = length(sunXZ);
+      float sunAzimuth = (lenDirXZ > 0.001 && lenSunXZ > 0.001)
+        ? max(dot(dirXZ / lenDirXZ, sunXZ / lenSunXZ), 0.0)
+        : 0.0;
+      skyCol += uSunColor * twilight * horizonBand * (0.25 + 0.55 * pow(sunAzimuth, 2.0));
+    }
+
+    // Sol sous l'horizon
+    float groundMix = smoothstep(0.0, -0.18, dir.y);
+    vec3 col = mix(skyCol, uGroundColor, groundMix);
+
+    float aboveHorizon = smoothstep(-0.05, 0.05, dir.y);
+
+    // Disque solaire net + halo Mie
+    float sunDot = max(dot(dir, uSunDir), 0.0);
+    float sunDisc = smoothstep(0.9985, 0.9994, sunDot);
+    float sunHalo = pow(sunDot, 12.0) * 0.35 + pow(sunDot, 96.0) * 0.7;
+    float dayVis = 1.0 - smoothstep(0.6, 0.95, uNightFactor);
+    col += uSunColor * (sunDisc * 3.5 + sunHalo) * aboveHorizon * dayVis;
+
+    // Lune opposée + halo
+    vec3 moonDir = -uSunDir;
+    float moonDot = max(dot(dir, moonDir), 0.0);
+    float moonDisc = smoothstep(0.9990, 0.9996, moonDot);
+    float moonHalo = pow(moonDot, 48.0) * 0.28;
+    col += vec3(0.82, 0.88, 1.0) * (moonDisc * 1.6 + moonHalo) * aboveHorizon * uNightFactor;
+
+    // Étoiles procédurales nocturnes
+    if (uNightFactor > 0.01 && dir.y > 0.0) {
+      vec3 starCell = floor(dir * 260.0);
+      float starRnd = hash31(starCell);
+      if (starRnd > 0.994) {
+        vec3 cellCenter = normalize(starCell + 0.5);
+        float dist = length(dir - cellCenter) * 260.0;
+        float starIntensity = smoothstep(0.45, 0.05, dist) * ((starRnd - 0.994) / 0.006);
+        float starMask = smoothstep(0.02, 0.25, dir.y) * uNightFactor;
+        col += vec3(0.85, 0.90, 1.0) * starIntensity * starMask * 1.4;
+      }
+    }
+
+    gl_FragColor = vec4(col, 1.0);
+    #include <tonemapping_fragment>
+    #include <colorspace_fragment>
+  }
+`;
+
+export function createSkySystem(scene, qualityKey = 'medium', renderer = null) {
   const keyframes = buildSkyKeyframes();
 
-  scene.background = new THREE.Color();
+  scene.background = null;
   scene.fog = new THREE.Fog(0x000000, 40, 340);
 
   const hemi = new THREE.HemisphereLight(0xffffff, 0x444444, 1);
   const sun = new THREE.DirectionalLight(0xffffff, 1);
-  sun.shadow.camera.left = -30;
-  sun.shadow.camera.right = 30;
-  sun.shadow.camera.top = 30;
-  sun.shadow.camera.bottom = -30;
+  sun.shadow.camera.left = -48;
+  sun.shadow.camera.right = 48;
+  sun.shadow.camera.top = 48;
+  sun.shadow.camera.bottom = -48;
   sun.shadow.camera.near = 10;
   sun.shadow.camera.far = 280;
   sun.shadow.bias = -0.0005;
+  sun.shadow.normalBias = 0.025;
   scene.add(hemi, sun, sun.target);
+
+  // Dôme atmosphérique suivant la caméra
+  const skyMat = new THREE.ShaderMaterial({
+    uniforms: {
+      uZenithColor: { value: new THREE.Color() },
+      uHorizonColor: { value: scene.fog.color },
+      uGroundColor: { value: hemi.groundColor },
+      uSunColor: { value: sun.color },
+      uSunDir: { value: new THREE.Vector3(0, 1, 0) },
+      uNightFactor: { value: 0 },
+    },
+    vertexShader: SKY_VERTEX_SHADER,
+    fragmentShader: SKY_FRAGMENT_SHADER,
+    side: THREE.BackSide,
+    depthWrite: false,
+    fog: false,
+    toneMapped: true,
+  });
+  const skyMesh = new THREE.Mesh(new THREE.SphereGeometry(580, 24, 16), skyMat);
+  skyMesh.frustumCulled = false;
+  skyMesh.renderOrder = -1;
+  scene.add(skyMesh);
+
+  // IBL procédural généré une seule fois
+  const envTexture = createProceduralEnvTexture(renderer);
 
   function setQuality(nextQualityKey) {
     const q = CONFIG.QUALITY[nextQualityKey] || CONFIG.QUALITY.medium;
     scene.fog.near = q.fogNear;
     scene.fog.far = q.fogFar;
     sun.castShadow = q.shadows;
+    sun.shadow.camera.left = -48;
+    sun.shadow.camera.right = 48;
+    sun.shadow.camera.top = 48;
+    sun.shadow.camera.bottom = -48;
+    sun.shadow.normalBias = 0.025;
+    sun.shadow.camera.updateProjectionMatrix();
     if (q.shadowMapSize > 0) {
       const sizeChanged =
         sun.shadow.mapSize.width !== q.shadowMapSize ||
@@ -60,11 +205,12 @@ export function createSkySystem(scene, qualityKey = 'medium') {
         }
       }
     }
+    scene.environment = nextQualityKey === 'low' ? null : envTexture;
   }
 
   setQuality(qualityKey);
 
-  function update(hours, focus, collectibleMaterials) {
+  function update(hours, cameraPosition, focus, collectibleMaterials) {
     const h = ((hours % 24) + 24) % 24;
     let k0 = keyframes[0];
     let k1 = keyframes[1];
@@ -79,7 +225,7 @@ export function createSkySystem(scene, qualityKey = 'medium') {
     const t = (h - k0.h) / span;
 
     // Mutation sur place sans allocation
-    scene.background.lerpColors(k0.sky, k1.sky, t);
+    skyMat.uniforms.uZenithColor.value.lerpColors(k0.sky, k1.sky, t);
     scene.fog.color.lerpColors(k0.fog, k1.fog, t);
     sun.color.lerpColors(k0.sunColor, k1.sunColor, t);
     hemi.color.lerpColors(k0.hemiSky, k1.hemiSky, t);
@@ -88,28 +234,36 @@ export function createSkySystem(scene, qualityKey = 'medium') {
     sun.intensity = THREE.MathUtils.lerp(k0.sunIntensity, k1.sunIntensity, t);
     hemi.intensity = THREE.MathUtils.lerp(k0.hemiIntensity, k1.hemiIntensity, t);
 
+    if (cameraPosition) {
+      skyMesh.position.copy(cameraPosition);
+    }
+
     // Orbite simple du soleil autour du focus (ou de l'origine)
     const angle = ((h - 6) / 24) * Math.PI * 2;
+    const cosA = Math.cos(angle);
+    const sinA = Math.sin(angle);
     const cx = focus ? focus.x : 0;
     const cy = focus ? focus.y : 0;
     const cz = focus ? focus.z : 0;
-    sun.position.set(
-      cx + Math.cos(angle) * 110,
-      cy + Math.sin(angle) * 110,
-      cz + 40
-    );
+    sun.position.set(cx + cosA * 110, cy + sinA * 110, cz + 40);
     sun.target.position.set(cx, cy, cz);
     sun.target.updateMatrixWorld();
 
+    skyMat.uniforms.uSunDir.value.set(cosA, sinA, 40 / 110).normalize();
+    const nightFactor = THREE.MathUtils.clamp(0.5 - 0.5 * sinA, 0, 1);
+    skyMat.uniforms.uNightFactor.value = nightFactor;
+
     // Émissivité des collectibles renforcée la nuit
     if (collectibleMaterials && collectibleMaterials.length > 0) {
-      const nightFactor = THREE.MathUtils.clamp(0.5 - 0.5 * Math.sin(angle), 0, 1);
       const emissive = THREE.MathUtils.lerp(0.35, 0.85, nightFactor);
       for (let i = 0; i < collectibleMaterials.length; i++) {
         collectibleMaterials[i].emissiveIntensity = emissive;
       }
     }
   }
+
+  // Initialisation des uniformes avant le premier rendu
+  update(CONFIG.TIME.startHour, null, null, null);
 
   return { update, setQuality };
 }
@@ -154,11 +308,18 @@ function createParticles(count, spreadXZ, spreadY, minY) {
   return { points, update };
 }
 
+// Registre des textures mises en cache au niveau module (passe 2+) à ne pas libérer
+const CACHED_MODULE_TEXTURES = new Set();
+
 function disposeGroupResources(group) {
   if (!group) return;
   const geometries = new Set();
   const materials = new Set();
+  const textures = new Set();
   group.traverse((obj) => {
+    if (obj.isInstancedMesh && typeof obj.dispose === 'function') {
+      obj.dispose();
+    }
     if (obj.geometry) geometries.add(obj.geometry);
     if (obj.material) {
       if (Array.isArray(obj.material)) {
@@ -170,11 +331,23 @@ function disposeGroupResources(group) {
       }
     }
   });
+  materials.forEach((m) => {
+    if (m.map) textures.add(m.map);
+    if (m.normalMap) textures.add(m.normalMap);
+    if (m.roughnessMap) textures.add(m.roughnessMap);
+    if (m.metalnessMap) textures.add(m.metalnessMap);
+    if (m.aoMap) textures.add(m.aoMap);
+    if (m.emissiveMap) textures.add(m.emissiveMap);
+    if (m.alphaMap) textures.add(m.alphaMap);
+    if (typeof m.dispose === 'function') m.dispose();
+  });
+  textures.forEach((tex) => {
+    if (!CACHED_MODULE_TEXTURES.has(tex) && typeof tex.dispose === 'function') {
+      tex.dispose();
+    }
+  });
   geometries.forEach((g) => {
     if (typeof g.dispose === 'function') g.dispose();
-  });
-  materials.forEach((m) => {
-    if (typeof m.dispose === 'function') m.dispose();
   });
 }
 
