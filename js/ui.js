@@ -125,6 +125,28 @@ export function syncPauseAudio(state) {
   if (muteBtn) muteBtn.textContent = a.muted ? 'Son coupé' : 'Son actif';
 }
 
+// Affiche ou masque la bannière du tutoriel contextuel
+export function renderTutorial(step, text, { nextLabel = 'Suivant', visible = true } = {}) {
+  const banner = document.getElementById('tutorial-banner');
+  const stepEl = document.getElementById('tutorial-step');
+  const textEl = document.getElementById('tutorial-text');
+  const nextBtn = document.getElementById('btn-tutorial-next');
+  if (visible) {
+    if (stepEl) stepEl.textContent = `Étape ${step}/4`;
+    if (textEl) textEl.textContent = text;
+    if (nextBtn) nextBtn.textContent = nextLabel;
+  }
+  if (banner) banner.classList.toggle('hidden', !visible);
+  document.body.classList.toggle('tutorial-open', Boolean(visible));
+}
+
+// Ajoute ou retire le contour de mise en avant tutoriel sur un élément
+export function focusTutorial(selector, active) {
+  if (!selector) return;
+  const el = document.querySelector(selector);
+  if (el) el.classList.toggle('tutorial-focus', Boolean(active));
+}
+
 let toastTimer = null;
 let isImportantToastActive = false;
 const importantQueue = [];
