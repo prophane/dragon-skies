@@ -6,3 +6,7 @@
    - Linux / macOS : `python3 -m http.server 8000`
    - Windows : `python -m http.server 8000`
 3. Ouvre `http://localhost:8000` dans ton navigateur.
+
+## Crédits
+- Modèle de dragon : « Dragon » (Animated Monster Pack) par Quaternius — CC0 1.0 (https://quaternius.com), converti en GLB, fichier `assets/dragon.glb`.
+- Three.js r160 (MIT), GLTFLoader vendorisé.
