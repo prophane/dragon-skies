@@ -1,9 +1,19 @@
 import * as THREE from '../lib/three.module.js';
 import { CONFIG } from './config.js';
+import { createTextureLibrary } from './textures.js';
 
 export function createDragon() {
   const root = new THREE.Group();
-  const bodyMat = new THREE.MeshStandardMaterial({ color: CONFIG.COLORS.dragonBody, flatShading: true, roughness: 0.48, metalness: 0.06, emissive: 0x000000, emissiveIntensity: 0 });
+  const { dragonScale } = createTextureLibrary();
+  const bodyMat = new THREE.MeshStandardMaterial({
+    map: dragonScale,
+    color: CONFIG.COLORS.dragonBody,
+    flatShading: true,
+    roughness: 0.55,
+    metalness: 0.08,
+    emissive: 0x000000,
+    emissiveIntensity: 0,
+  });
   const bellyMat = new THREE.MeshStandardMaterial({ color: CONFIG.COLORS.dragonBelly, flatShading: true, roughness: 0.75 });
   const wingMat = new THREE.MeshStandardMaterial({ color: CONFIG.COLORS.dragonWings, flatShading: true, side: THREE.DoubleSide, roughness: 0.52, emissive: 0x000000, emissiveIntensity: 0 });
   const hornMat = new THREE.MeshStandardMaterial({ color: CONFIG.COLORS.dragonHorns, flatShading: true, roughness: 0.35 });
