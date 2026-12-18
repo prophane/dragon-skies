@@ -35,6 +35,9 @@
   <!-- Panneau de quête actif -->
   <aside id="quest-panel" class="hidden"><div id="quest-title">…</div><div id="quest-reward"></div><div class="bar"><div id="quest-fill"></div></div></aside>
 
+  <!-- Liste des joueurs connectés -->
+  <aside id="players-panel" class="hidden"><span id="players-title">Joueurs</span><ul id="players-list"></ul></aside>
+
   <!-- HUD Mode Vol -->
   <section id="flight-hud" class="hidden">
     <div id="stamina-bar-wrap">
@@ -101,6 +104,14 @@
           <option value="medium" selected>Moyen</option>
           <option value="high">Élevé</option>
         </select>
+      </div>
+      <div class="overlay-row">
+        <label for="menu-player-name">Pseudo</label>
+        <input id="menu-player-name" type="text" maxlength="20" placeholder="Ton pseudo" />
+      </div>
+      <div class="overlay-row">
+        <label for="menu-multiplayer">Multijoueur (LAN)</label>
+        <input id="menu-multiplayer" type="checkbox" checked />
       </div>
       <button id="btn-menu-credits" type="button">Crédits</button>
       <div id="menu-credits" class="hidden">

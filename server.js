@@ -7,7 +7,7 @@ const path = require('node:path');
 const ROOT_DIR = path.resolve(__dirname);
 const DEFAULT_PORT = 8080;
 const MAX_BODY_BYTES = 4096;
-const PLAYER_TTL_MS = 5000;
+const PLAYER_TTL_MS = 15000;
 const MAX_NAME_LENGTH = 20;
 
 const MIME_TYPES = {

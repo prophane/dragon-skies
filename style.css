@@ -24,6 +24,25 @@ input[type="range"] { touch-action: pan-x; }
 #quest-title { font-weight: 700; line-height: 1.25; }
 #quest-reward { font-size: 12px; opacity: 0.85; }
 
+/* Panneau des joueurs connectés (multijoueur LAN) */
+#players-panel {
+  position: fixed; top: 64px; right: 12px; width: 150px;
+  background: rgba(15, 25, 38, 0.72); backdrop-filter: blur(6px);
+  color: #f1f5f9; padding: 8px 10px; border-radius: 10px;
+  font-size: 12px; z-index: 12; pointer-events: none;
+  display: flex; flex-direction: column; gap: 4px;
+}
+#players-title { font-weight: 700; line-height: 1.25; }
+#players-list { list-style: none; display: flex; flex-direction: column; gap: 4px; }
+#players-list li { display: flex; align-items: center; gap: 6px; min-width: 0; }
+#players-list .player-dot {
+  width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0; background: #38bdf8;
+}
+#players-list .player-name {
+  flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+#players-list .player-mode { font-size: 10px; opacity: 0.78; flex-shrink: 0; }
+
 #nest-hud {
   position: fixed; bottom: 12px; left: 12px; right: 12px;
   display: flex; flex-direction: column; gap: 10px; z-index: 10; pointer-events: none;
@@ -103,6 +122,11 @@ button:disabled:active { transform: none; }
   #btn-return-nest { z-index: 14; top: calc(58px + env(safe-area-inset-top, 0px)); }
   #quest-panel { max-width: 180px; width: 175px; padding: 6px 8px; font-size: 11px; }
   #quest-reward { font-size: 11px; }
+  #players-panel {
+    top: calc(110px + env(safe-area-inset-top, 0px));
+    right: 12px; width: 120px; padding: 6px 8px; font-size: 11px;
+  }
+  #players-list .player-mode { font-size: 9px; }
   #nest-shop { gap: 4px; }
   .btn-shop { padding: 6px 8px; font-size: 12px; }
   .btn-shop, .btn-action { min-height: 44px; }
@@ -118,6 +142,7 @@ button:disabled:active { transform: none; }
 /* Masquage des HUD lorsque le menu principal est ouvert */
 body.menu-open #top-bar,
 body.menu-open #quest-panel,
+body.menu-open #players-panel,
 body.menu-open #nest-hud,
 body.menu-open #flight-hud {
   display: none;
@@ -213,6 +238,29 @@ body.menu-open #flight-hud {
   border-radius: 8px;
   padding: 6px 10px;
   font-size: 14px;
+}
+
+#menu-player-name {
+  background: #223447;
+  color: #fff;
+  border: 1px solid #4f6d8a;
+  border-radius: 8px;
+  padding: 6px 10px;
+  font-size: 14px;
+  width: 160px;
+  user-select: text;
+  -webkit-user-select: text;
+}
+
+#menu-player-name::placeholder {
+  color: rgba(241, 245, 249, 0.5);
+}
+
+#menu-multiplayer {
+  width: 18px;
+  height: 18px;
+  accent-color: #f97316;
+  cursor: pointer;
 }
 
 #menu-credits {

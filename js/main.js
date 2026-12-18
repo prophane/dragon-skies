@@ -8,6 +8,8 @@ import { createNestController } from './nest.js';
 import { getStage, updateUI, showToast, syncMenuButtons, syncPauseAudio, renderTutorial, focusTutorial } from './ui.js';
 import { createAudioEngine } from './audio.js';
 import { ensureActiveQuest, checkStateQuests, recordQuestEvent } from './quests.js';
+import { createNetClient, loadPlayerName, savePlayerName } from './net.js';
+import { createRemotePlayers } from './remotes.js';
 
 const canvas = document.getElementById('game-canvas');
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
@@ -37,6 +39,7 @@ const camera = new THREE.PerspectiveCamera(60, window.innerWidth / window.innerH
 const dragon = createDragon();
 dragon.setStageScale(getStage(state.xp).scale);
 scene.add(dragon.root);
+const remotes = createRemotePlayers(scene, { createDragon, getStageScale: (scale) => scale });
 
 function formatQuestReward(reward) {
   const parts = [];
@@ -171,6 +174,110 @@ btnAudioToggle.onclick = () => {
   if (sessionStarted) saveState(state);
 };
 
+// Multijoueur LAN (initialisé à l'entrée en jeu uniquement)
+const menuPlayerNameInput = document.getElementById('menu-player-name');
+const menuMultiplayerCheckbox = document.getElementById('menu-multiplayer');
+const playersPanel = document.getElementById('players-panel');
+const playersList = document.getElementById('players-list');
+
+if (menuPlayerNameInput) {
+  menuPlayerNameInput.value = loadPlayerName();
+  menuPlayerNameInput.addEventListener('input', () => {
+    savePlayerName(menuPlayerNameInput.value);
+  });
+}
+
+let net = null;
+let latestPlayers = [];
+const localSnapshot = {
+  mode: 'nest',
+  x: 0,
+  y: 0,
+  z: 0,
+  yaw: 0,
+  pitch: 0,
+  scale: 1,
+};
+
+function colorFromId(id) {
+  let hash = 0;
+  const str = String(id || '');
+  for (let i = 0; i < str.length; i++) {
+    hash = ((hash << 5) - hash + str.charCodeAt(i)) | 0;
+  }
+  const hue = Math.abs(hash) % 360;
+  return `hsl(${hue}, 78%, 60%)`;
+}
+
+function renderPlayersList(players) {
+  if (!playersPanel || !playersList) return;
+  const list = Array.isArray(players) ? players : [];
+  if (list.length === 0) {
+    playersList.textContent = '';
+    playersPanel.classList.add('hidden');
+    return;
+  }
+  playersList.textContent = '';
+  for (const player of list) {
+    const li = document.createElement('li');
+
+    const dot = document.createElement('span');
+    dot.className = 'player-dot';
+    dot.style.background = colorFromId(player.id);
+
+    const rawName = typeof player.name === 'string' && player.name.trim() ? player.name.trim() : 'Dragon';
+    const displayName = rawName.length > 16 ? `${rawName.slice(0, 15)}…` : rawName;
+    const nameEl = document.createElement('span');
+    nameEl.className = 'player-name';
+    nameEl.textContent = displayName;
+    nameEl.title = rawName;
+
+    const modeEl = document.createElement('span');
+    modeEl.className = 'player-mode';
+    modeEl.textContent = player.mode === 'flight' ? 'en vol' : 'au nid';
+
+    li.append(dot, nameEl, modeEl);
+    playersList.appendChild(li);
+  }
+  playersPanel.classList.remove('hidden');
+}
+
+function stopMultiplayer() {
+  if (net) {
+    net.stop();
+    net = null;
+  }
+  latestPlayers = [];
+  remotes.disposeAll();
+  renderPlayersList([]);
+}
+
+function startMultiplayer() {
+  stopMultiplayer();
+  if (!menuMultiplayerCheckbox?.checked) {
+    return;
+  }
+  const playerName = savePlayerName(menuPlayerNameInput ? menuPlayerNameInput.value : loadPlayerName());
+  if (menuPlayerNameInput) {
+    menuPlayerNameInput.value = playerName;
+  }
+  net = createNetClient({
+    name: playerName,
+    onPlayers: (players) => {
+      latestPlayers = Array.isArray(players) ? players : [];
+      renderPlayersList(latestPlayers);
+    },
+    onStatus: (status) => {
+      if (status === 'offline') {
+        latestPlayers = [];
+        remotes.disposeAll();
+        renderPlayersList([]);
+      }
+    },
+  });
+  net.start();
+}
+
 // Menu principal et pause
 let lastTime = performance.now();
 const menuOverlay = document.getElementById('menu-overlay');
@@ -216,6 +323,7 @@ function startGame(startKind) {
   setMode('nest');
   lastTime = performance.now();
   saveState(state);
+  startMultiplayer();
   updateUI(state, mode, 100, appPhase);
   tutorialFlightTime = 0;
   if (!tutorialDone) {
@@ -374,6 +482,7 @@ document.getElementById('btn-pause').onclick = () => {
 };
 document.getElementById('btn-pause-resume').onclick = () => setPaused(false);
 document.getElementById('btn-pause-quit').onclick = () => {
+  stopMultiplayer();
   resetNewGameConfirm();
   pauseOverlay.classList.add('hidden');
   clearTutorialFocus();
@@ -620,6 +729,19 @@ function loop(now) {
   }
   updateUI(state, mode, staminaPct, appPhase);
   notifyValidatedQuests(flightValidated);
+
+  if (net && net.getStatus() !== 'offline') {
+    localSnapshot.mode = mode;
+    localSnapshot.x = dragon.root.position.x;
+    localSnapshot.y = dragon.root.position.y;
+    localSnapshot.z = dragon.root.position.z;
+    localSnapshot.yaw = dragon.root.rotation.y;
+    localSnapshot.pitch = -dragon.root.rotation.x / 0.6;
+    localSnapshot.scale = getStage(state.xp).scale;
+    net.sendState(localSnapshot);
+    remotes.update(latestPlayers, net.getId?.() ?? null, dt);
+  }
+
   renderer.render(scene, camera);
 }
 requestAnimationFrame(loop);
