@@ -5,16 +5,25 @@ import { createDragon } from './dragon.js';
 import { createFlightWorld, createNestWorld, createSkySystem, disposeWorld } from './world.js';
 import { createFlightController } from './flight.js';
 import { createNestController } from './nest.js';
-import { getStage, updateUI, showToast } from './ui.js';
+import { getStage, updateUI, showToast, syncMenuButtons, syncPauseAudio, renderTutorial, focusTutorial } from './ui.js';
 import { createAudioEngine } from './audio.js';
 import { ensureActiveQuest, checkStateQuests, recordQuestEvent } from './quests.js';
 
 const canvas = document.getElementById('game-canvas');
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
-let state = loadState();
+let hasSave = false;
+try {
+  hasSave = Boolean(localStorage.getItem(CONFIG.SAVE_KEY) || localStorage.getItem(CONFIG.LEGACY_SAVE_KEY));
+} catch {
+  hasSave = false;
+}
+const state = loadState();
 const audio = createAudioEngine(state.audio);
+audio.setMuted(true);
 audio.bindUnlock();
+let appPhase = 'menu';
+let sessionStarted = false;
 let mode = 'nest';
 
 const scene = new THREE.Scene();
@@ -44,7 +53,8 @@ function notifyValidatedQuests(validated) {
   }
   dragon.setStageScale(getStage(state.xp).scale);
   audio.playQuestComplete();
-  saveState(state);
+  if (sessionStarted) saveState(state);
+  if (tutorialStep === 3) finishTutorial();
   return true;
 }
 
@@ -66,6 +76,7 @@ const flightCtrl = createFlightController(dragon, camera, state, {
     const stateValidated = checkStateQuests(state);
     if (stateValidated.length > 0) validated.push(...stateValidated);
     if (!notifyValidatedQuests(validated)) saveState(state);
+    if (tutorialStep === 2) advanceTutorial();
   },
   onFlap: (boosting) => audio.playFlap(boosting ? 1.25 : 1),
   onHit: (kind) => {
@@ -85,7 +96,7 @@ const flightCtrl = createFlightController(dragon, camera, state, {
 });
 nestCtrl.enter();
 
-function applyQuality(qKey) {
+function applyQuality(qKey, { persist = true } = {}) {
   state.quality = qKey;
   const q = CONFIG.QUALITY[qKey];
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, q.pixelRatio));
@@ -101,11 +112,23 @@ function applyQuality(qKey) {
   flightWorld = createFlightWorld(qKey);
 
   scene.add(mode === 'flight' ? flightWorld.group : nestWorld.group);
-  saveState(state);
+  if (persist && sessionStarted) {
+    saveState(state);
+  }
 }
-applyQuality(state.quality);
-document.getElementById('quality-select').value = state.quality;
-document.getElementById('quality-select').addEventListener('change', (e) => applyQuality(e.target.value));
+applyQuality(state.quality, { persist: false });
+const qualitySelect = document.getElementById('quality-select');
+const menuQualitySelect = document.getElementById('menu-quality-select');
+qualitySelect.value = state.quality;
+menuQualitySelect.value = state.quality;
+qualitySelect.addEventListener('change', (e) => {
+  menuQualitySelect.value = e.target.value;
+  applyQuality(e.target.value);
+});
+menuQualitySelect.addEventListener('change', (e) => {
+  qualitySelect.value = e.target.value;
+  applyQuality(e.target.value, { persist: false });
+});
 
 function setMode(next) {
   mode = next;
@@ -116,6 +139,7 @@ function setMode(next) {
     flightWorld = createFlightWorld(state.quality);
     scene.add(flightWorld.group);
     flightCtrl.reset();
+    if (tutorialStep === 0) advanceTutorial();
   } else {
     scene.remove(flightWorld.group);
     scene.remove(nestWorld.group);
@@ -140,8 +164,262 @@ btnAudioToggle.onclick = () => {
   state.audio.muted = !state.audio.muted;
   audio.setMuted(state.audio.muted);
   syncAudioToggle();
-  saveState(state);
+  syncPauseAudio(state);
+  if (sessionStarted) saveState(state);
 };
+
+// Menu principal et pause
+let lastTime = performance.now();
+const menuOverlay = document.getElementById('menu-overlay');
+const pauseOverlay = document.getElementById('pause-overlay');
+const menuCredits = document.getElementById('menu-credits');
+const btnMenuNew = document.getElementById('btn-menu-new');
+let newGameConfirmTimer = null;
+let newGameArmed = false;
+
+function resetNewGameConfirm() {
+  clearTimeout(newGameConfirmTimer);
+  newGameConfirmTimer = null;
+  newGameArmed = false;
+  btnMenuNew.textContent = 'Nouvelle partie';
+}
+
+function startGame(startKind) {
+  resetNewGameConfirm();
+  const chosenQuality = menuQualitySelect.value || state.quality;
+  if (startKind === 'continue') {
+    Object.assign(state, loadState(), { quality: chosenQuality, audio: { ...state.audio } });
+  } else if (startKind === 'new') {
+    Object.assign(state, resetState(), { quality: chosenQuality, audio: { ...state.audio } });
+  } else {
+    state.quality = chosenQuality;
+  }
+  ensureActiveQuest(state);
+  dragon.setStageScale(getStage(state.xp).scale);
+  qualitySelect.value = chosenQuality;
+  menuQualitySelect.value = chosenQuality;
+  applyQuality(chosenQuality, { persist: false });
+
+  menuCredits.classList.add('hidden');
+  sessionStarted = true;
+  appPhase = 'playing';
+  hasSave = true;
+  menuOverlay.classList.add('hidden');
+  document.body.classList.remove('menu-open');
+  audio.setVolume('ambient', state.audio.ambientVolume);
+  audio.setMuted(state.audio.muted);
+  audio.setWind(0.08);
+  syncAudioToggle();
+  setMode('nest');
+  lastTime = performance.now();
+  saveState(state);
+  updateUI(state, mode, 100, appPhase);
+  tutorialFlightTime = 0;
+  if (!tutorialDone) {
+    showTutorialStep(0);
+  } else {
+    clearTutorialFocus();
+    tutorialStep = -1;
+    renderTutorial(1, '', { visible: false });
+  }
+}
+
+function setPaused(paused) {
+  if (paused && appPhase !== 'playing') return;
+  if (!paused && appPhase !== 'paused') return;
+  appPhase = paused ? 'paused' : 'playing';
+  pauseOverlay.classList.toggle('hidden', !paused);
+  if (paused) {
+    syncPauseAudio(state);
+    saveState(state);
+    audio.setVolume('ambient', 0);
+  } else {
+    audio.setVolume('ambient', state.audio.ambientVolume);
+    audio.setMuted(state.audio.muted);
+    lastTime = performance.now();
+  }
+  updateUI(state, mode, 100, appPhase);
+}
+
+// Tutoriel contextuel (4 étapes)
+const TUTORIAL_KEY = 'dragon_skies_tutorial_v1';
+let tutorialDone = false;
+try {
+  tutorialDone = localStorage.getItem(TUTORIAL_KEY) === 'done';
+} catch {
+  tutorialDone = false;
+}
+
+function setTutorialDone() {
+  tutorialDone = true;
+  try {
+    localStorage.setItem(TUTORIAL_KEY, 'done');
+  } catch {
+    // Ignorer si localStorage est indisponible
+  }
+}
+
+const TUTORIAL_STEPS = [
+  {
+    desktop: 'Nid : nourris ou fais dormir ton dragon, puis pars en vol.',
+    touch: 'Nid : nourris ou fais dormir ton dragon, puis pars en vol.',
+    focus: '#btn-feed',
+  },
+  {
+    desktop: 'En vol : ZQSD / WASD / Flèches pour diriger, Espace pour battre des ailes, Shift pour accélérer.',
+    touch: 'En vol : utilise le joystick pour diriger et le bouton Ailes pour monter.',
+    focus: '#btn-fly',
+  },
+  {
+    desktop: 'Collecte : traverse les viandes, fruits et anneaux dans les airs.',
+    touch: 'Collecte : traverse les viandes, fruits et anneaux dans les airs.',
+    focus: '#stamina-bar-wrap',
+  },
+  {
+    desktop: 'Quêtes : suis le panneau de quête pour gagner des récompenses en XP et en pièces.',
+    touch: 'Quêtes : suis le panneau de quête pour gagner des récompenses en XP et en pièces.',
+    focus: '#quest-panel',
+  },
+];
+
+let tutorialStep = -1;
+let tutorialFlightTime = 0;
+let currentFocusSelector = null;
+
+function clearTutorialFocus() {
+  if (currentFocusSelector) {
+    focusTutorial(currentFocusSelector, false);
+    currentFocusSelector = null;
+  }
+}
+
+function showTutorialStep(step) {
+  clearTutorialFocus();
+  const def = TUTORIAL_STEPS[step];
+  if (!def) return;
+  tutorialStep = step;
+  const isTouch = Boolean(window.matchMedia?.('(pointer: coarse)')?.matches);
+  const text = isTouch ? def.touch : def.desktop;
+  const nextLabel = step === TUTORIAL_STEPS.length - 1 ? 'Terminer' : 'Suivant';
+  renderTutorial(step + 1, text, { nextLabel, visible: true });
+  if (def.focus) {
+    focusTutorial(def.focus, true);
+    currentFocusSelector = def.focus;
+  }
+}
+
+function finishTutorial() {
+  clearTutorialFocus();
+  tutorialStep = -1;
+  tutorialFlightTime = 0;
+  setTutorialDone();
+  renderTutorial(1, '', { visible: false });
+}
+
+function advanceTutorial() {
+  if (tutorialDone || tutorialStep < 0) return;
+  if (tutorialStep >= TUTORIAL_STEPS.length - 1) {
+    finishTutorial();
+    return;
+  }
+  showTutorialStep(tutorialStep + 1);
+}
+
+function resetTutorial() {
+  clearTutorialFocus();
+  tutorialStep = -1;
+  tutorialFlightTime = 0;
+  tutorialDone = false;
+  try {
+    localStorage.removeItem(TUTORIAL_KEY);
+  } catch {
+    // Ignorer si localStorage est indisponible
+  }
+  if (appPhase === 'playing') {
+    showTutorialStep(0);
+  }
+}
+
+document.getElementById('btn-tutorial-next')?.addEventListener('click', advanceTutorial);
+document.getElementById('btn-tutorial-skip')?.addEventListener('click', finishTutorial);
+
+// Initialisation de l'état menu au chargement
+renderTutorial(1, '', { visible: false });
+menuOverlay.classList.remove('hidden');
+document.body.classList.add('menu-open');
+syncMenuButtons({ hasSave });
+updateUI(state, mode, 100, appPhase);
+
+document.getElementById('btn-menu-play').onclick = () => startGame('play');
+document.getElementById('btn-menu-continue').onclick = () => startGame('continue');
+btnMenuNew.onclick = () => {
+  if (!newGameArmed) {
+    newGameArmed = true;
+    btnMenuNew.textContent = 'Confirmer ?';
+    clearTimeout(newGameConfirmTimer);
+    newGameConfirmTimer = setTimeout(resetNewGameConfirm, 3000);
+    return;
+  }
+  startGame('new');
+};
+document.getElementById('btn-menu-credits').onclick = () => {
+  menuCredits.classList.toggle('hidden');
+};
+
+document.getElementById('btn-pause').onclick = () => {
+  if (appPhase === 'playing') setPaused(true);
+};
+document.getElementById('btn-pause-resume').onclick = () => setPaused(false);
+document.getElementById('btn-pause-quit').onclick = () => {
+  resetNewGameConfirm();
+  pauseOverlay.classList.add('hidden');
+  clearTutorialFocus();
+  tutorialStep = -1;
+  tutorialFlightTime = 0;
+  renderTutorial(1, '', { visible: false });
+  setMode('nest');
+  saveState(state);
+  audio.setMuted(true);
+  sessionStarted = false;
+  hasSave = true;
+  appPhase = 'menu';
+  menuQualitySelect.value = state.quality;
+  syncMenuButtons({ hasSave });
+  menuOverlay.classList.remove('hidden');
+  document.body.classList.add('menu-open');
+  updateUI(state, mode, 100, appPhase);
+};
+
+document.getElementById('btn-pause-mute').onclick = () => {
+  state.audio.muted = !state.audio.muted;
+  audio.setMuted(state.audio.muted);
+  syncPauseAudio(state);
+  syncAudioToggle();
+  if (sessionStarted) saveState(state);
+};
+
+const AUDIO_SLIDERS = [
+  ['pause-master', 'master', 'masterVolume'],
+  ['pause-sfx', 'sfx', 'sfxVolume'],
+  ['pause-ambient', 'ambient', 'ambientVolume'],
+];
+for (const [elId, channel, prop] of AUDIO_SLIDERS) {
+  const slider = document.getElementById(elId);
+  if (!slider) continue;
+  slider.addEventListener('input', (e) => {
+    const v = Number(e.target.value) / 100;
+    state.audio[prop] = v;
+    audio.setVolume(channel, v);
+    if (sessionStarted) saveState(state);
+  });
+}
+
+window.addEventListener('keydown', (e) => {
+  if (e.code !== 'Escape' || e.repeat) return;
+  if (appPhase === 'playing') setPaused(true);
+  else if (appPhase === 'paused') setPaused(false);
+  else if (appPhase === 'menu') menuCredits.classList.add('hidden');
+});
 
 // Boutons UI
 function buySupply(resKey, cost, label) {
@@ -152,7 +430,7 @@ function buySupply(resKey, cost, label) {
   showToast(label);
   const validated = recordQuestEvent(state, 'spend_coins', cost);
   if (!notifyValidatedQuests(validated)) saveState(state);
-  updateUI(state, mode);
+  updateUI(state, mode, 100, appPhase);
 }
 
 document.getElementById('btn-fly').onclick = () => {
@@ -172,6 +450,7 @@ document.getElementById('btn-feed').onclick = () => {
   const stateValidated = checkStateQuests(state);
   if (stateValidated.length > 0) validated.push(...stateValidated);
   if (!notifyValidatedQuests(validated)) saveState(state);
+  if (tutorialStep === 0) advanceTutorial();
 };
 document.getElementById('btn-heal').onclick = () => {
   if (state.resources.fruit <= 0) return showToast('Pas assez de fruits !');
@@ -180,6 +459,7 @@ document.getElementById('btn-heal').onclick = () => {
   showToast('Dragon soigné !');
   const validated = recordQuestEvent(state, 'heal_dragon', 1);
   if (!notifyValidatedQuests(validated)) saveState(state);
+  if (tutorialStep === 0) advanceTutorial();
 };
 document.getElementById('btn-play').onclick = () => {
   state.gauges.happiness = Math.min(100, state.gauges.happiness + 20);
@@ -203,6 +483,7 @@ document.getElementById('btn-sleep').onclick = () => {
   state.worldTime = (state.worldTime + CONFIG.TIME.sleepAdvanceHours) % 24;
   saveState(state);
   showToast('Énergie restaurée.');
+  if (tutorialStep === 0) advanceTutorial();
 };
 document.getElementById('btn-buy-meat').onclick = () => buySupply('meat', CONFIG.SHOP.meat.cost, '+1 Viande achetée');
 document.getElementById('btn-buy-fruit').onclick = () => buySupply('fruit', CONFIG.SHOP.fruit.cost, '+1 Fruit acheté');
@@ -220,41 +501,94 @@ document.getElementById('btn-upgrade-stamina').onclick = () => {
   showToast('Endurance améliorée !');
   const validated = recordQuestEvent(state, 'spend_coins', cost);
   if (!notifyValidatedQuests(validated)) saveState(state);
-  updateUI(state, mode);
+  updateUI(state, mode, 100, appPhase);
 };
 document.getElementById('btn-reset').onclick = () => {
-  state = resetState();
+  Object.assign(state, resetState(), { quality: state.quality, audio: { ...state.audio } });
   ensureActiveQuest(state);
   dragon.setStageScale(getStage(state.xp).scale);
-  document.getElementById('quality-select').value = state.quality;
+  qualitySelect.value = state.quality;
   applyQuality(state.quality);
   sky.setQuality(state.quality);
+  setMode('nest');
+  saveState(state);
+  resetTutorial();
   showToast('Sauvegarde réinitialisée.');
 };
+
+// Verrous tactiles et conseil d'orientation mobile
+const touchLockSelectors = ['#game-canvas', '#top-bar', '#nest-hud', '#flight-hud', '#touch-controls'];
+window.addEventListener('contextmenu', (e) => {
+  if (touchLockSelectors.some((sel) => e.target?.closest?.(sel))) {
+    e.preventDefault();
+  }
+});
+const preventGesture = (e) => e.preventDefault();
+window.addEventListener('gesturestart', preventGesture, { passive: false });
+window.addEventListener('gesturechange', preventGesture, { passive: false });
+
+const btnFlap = document.getElementById('btn-flap');
+if (btnFlap) {
+  btnFlap.addEventListener('touchstart', (e) => {
+    if (e.cancelable) e.preventDefault();
+  }, { passive: false });
+  btnFlap.addEventListener('touchend', (e) => {
+    if (e.cancelable) e.preventDefault();
+  }, { passive: false });
+  btnFlap.addEventListener('touchcancel', () => {
+    btnFlap.dispatchEvent(new Event('touchend'));
+  });
+}
+
+const rotateHint = document.getElementById('rotate-hint');
+function syncRotateHint() {
+  if (!rotateHint) return;
+  const isCoarse = Boolean(window.matchMedia?.('(pointer: coarse)')?.matches);
+  const isPortrait = window.innerHeight > window.innerWidth;
+  const isNarrow = window.innerWidth <= 600;
+  const dismissed = document.body.classList.contains('dismiss-rotate-hint');
+  rotateHint.classList.toggle('hidden', !(isCoarse && isPortrait && isNarrow && !dismissed));
+}
+document.getElementById('btn-dismiss-rotate')?.addEventListener('click', () => {
+  document.body.classList.add('dismiss-rotate-hint');
+  rotateHint?.classList.add('hidden');
+});
 
 // Resize & perte de contexte WebGL
 function resize() {
   renderer.setSize(window.innerWidth, window.innerHeight, false);
   camera.aspect = window.innerWidth / window.innerHeight;
   camera.updateProjectionMatrix();
+  syncRotateHint();
 }
 window.addEventListener('resize', resize);
 resize();
 canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); showToast('Contexte WebGL perdu'); });
 
 // Sauvegarde automatique périodique et à la fermeture/masquage de la page
-setInterval(() => saveState(state), 15000);
-window.addEventListener('pagehide', () => saveState(state));
+setInterval(() => {
+  if (sessionStarted && appPhase === 'playing') saveState(state);
+}, 15000);
+window.addEventListener('pagehide', () => {
+  if (sessionStarted && appPhase === 'playing') saveState(state);
+});
 document.addEventListener('visibilitychange', () => {
-  if (document.hidden) saveState(state);
+  if (document.hidden && sessionStarted && appPhase === 'playing') {
+    saveState(state);
+    setPaused(true);
+  }
 });
 
 // Boucle principale
-let lastTime = performance.now();
 function loop(now) {
   requestAnimationFrame(loop);
   const dt = Math.min(0.05, (now - lastTime) / 1000);
   lastTime = now;
+
+  if (appPhase !== 'playing') {
+    renderer.render(scene, camera);
+    return;
+  }
 
   state.worldTime = (state.worldTime + dt * CONFIG.TIME.hoursPerSec) % 24;
   sky.update(
@@ -272,11 +606,15 @@ function loop(now) {
     flightWorld.updateParticles(dt);
     staminaPct = res.staminaPct;
     flightValidated = recordQuestEvent(state, 'flight_time', dt);
+    if (tutorialStep === 1) {
+      tutorialFlightTime += dt;
+      if (tutorialFlightTime >= 3) advanceTutorial();
+    }
   } else {
     nestCtrl.update(dt);
     nestWorld.updateParticles(dt);
   }
-  updateUI(state, mode, staminaPct);
+  updateUI(state, mode, staminaPct, appPhase);
   notifyValidatedQuests(flightValidated);
   renderer.render(scene, camera);
 }

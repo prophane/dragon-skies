@@ -38,7 +38,17 @@ function renderQuest(state) {
   }
 }
 
-export function updateUI(state, mode, staminaPct = 100) {
+export function updateUI(state, mode, staminaPct = 100, appPhase = 'playing') {
+  document.body.classList.toggle('menu-open', appPhase === 'menu');
+  if (appPhase !== 'playing') {
+    if (appPhase === 'menu') {
+      document.getElementById('quest-panel')?.classList.add('hidden');
+      document.getElementById('nest-hud')?.classList.add('hidden');
+      document.getElementById('flight-hud')?.classList.add('hidden');
+    }
+    return;
+  }
+
   const stage = getStage(state.xp);
   document.getElementById('dragon-stage').textContent = stage.label;
   document.getElementById('dragon-xp').textContent = `XP : ${Math.floor(state.xp)}`;
@@ -90,6 +100,51 @@ export function updateUI(state, mode, staminaPct = 100) {
 
   document.getElementById('nest-hud').classList.toggle('hidden', mode !== 'nest');
   document.getElementById('flight-hud').classList.toggle('hidden', mode !== 'flight');
+}
+
+// Affiche les boutons du menu principal selon la présence d'une sauvegarde
+export function syncMenuButtons({ hasSave }) {
+  const playBtn = document.getElementById('btn-menu-play');
+  const continueBtn = document.getElementById('btn-menu-continue');
+  const newBtn = document.getElementById('btn-menu-new');
+  if (playBtn) playBtn.classList.toggle('hidden', Boolean(hasSave));
+  if (continueBtn) continueBtn.classList.toggle('hidden', !hasSave);
+  if (newBtn) newBtn.classList.toggle('hidden', !hasSave);
+}
+
+// Synchronise les contrôles audio du menu pause avec l'état courant
+export function syncPauseAudio(state) {
+  const a = state.audio;
+  const master = document.getElementById('pause-master');
+  const sfx = document.getElementById('pause-sfx');
+  const ambient = document.getElementById('pause-ambient');
+  const muteBtn = document.getElementById('btn-pause-mute');
+  if (master) master.value = String(Math.round(a.masterVolume * 100));
+  if (sfx) sfx.value = String(Math.round(a.sfxVolume * 100));
+  if (ambient) ambient.value = String(Math.round(a.ambientVolume * 100));
+  if (muteBtn) muteBtn.textContent = a.muted ? 'Son coupé' : 'Son actif';
+}
+
+// Affiche ou masque la bannière du tutoriel contextuel
+export function renderTutorial(step, text, { nextLabel = 'Suivant', visible = true } = {}) {
+  const banner = document.getElementById('tutorial-banner');
+  const stepEl = document.getElementById('tutorial-step');
+  const textEl = document.getElementById('tutorial-text');
+  const nextBtn = document.getElementById('btn-tutorial-next');
+  if (visible) {
+    if (stepEl) stepEl.textContent = `Étape ${step}/4`;
+    if (textEl) textEl.textContent = text;
+    if (nextBtn) nextBtn.textContent = nextLabel;
+  }
+  if (banner) banner.classList.toggle('hidden', !visible);
+  document.body.classList.toggle('tutorial-open', Boolean(visible));
+}
+
+// Ajoute ou retire le contour de mise en avant tutoriel sur un élément
+export function focusTutorial(selector, active) {
+  if (!selector) return;
+  const el = document.querySelector(selector);
+  if (el) el.classList.toggle('tutorial-focus', Boolean(active));
 }
 
 let toastTimer = null;
