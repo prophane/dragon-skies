@@ -1,0 +1,72 @@
+* { box-sizing: border-box; margin: 0; padding: 0; user-select: none; -webkit-user-select: none; }
+html, body { width: 100%; height: 100%; overflow: hidden; font-family: system-ui, -apple-system, sans-serif; background: #1e2a38; color: #fff; }
+#game-canvas { position: fixed; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; }
+
+.hidden { display: none !important; }
+
+#top-bar {
+  position: fixed; top: 10px; left: 10px; right: 10px;
+  display: flex; flex-wrap: wrap; gap: 10px; align-items: center; justify-content: space-between;
+  background: rgba(15, 25, 38, 0.72); backdrop-filter: blur(6px);
+  padding: 8px 12px; border-radius: 12px; z-index: 10; font-size: 14px;
+}
+#dragon-badge, #resources, #quality-wrap { display: flex; gap: 10px; align-items: center; }
+#quality-select { background: #223447; color: #fff; border: 1px solid #4f6d8a; border-radius: 6px; padding: 3px 6px; }
+
+#nest-hud {
+  position: fixed; bottom: 12px; left: 12px; right: 12px;
+  display: flex; flex-direction: column; gap: 10px; z-index: 10; pointer-events: none;
+}
+#gauges {
+  display: grid; grid-template-columns: repeat(auto-fit, minmax(110px, 1fr)); gap: 8px;
+  background: rgba(15, 25, 38, 0.72); padding: 8px 12px; border-radius: 12px; pointer-events: auto;
+}
+.gauge span { font-size: 12px; display: block; margin-bottom: 3px; opacity: 0.9; }
+.bar { width: 100%; height: 8px; background: rgba(255,255,255,0.18); border-radius: 4px; overflow: hidden; }
+.bar > div { height: 100%; width: 50%; background: #4ade80; transition: width 0.2s ease; }
+
+#nest-actions { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; pointer-events: auto; }
+button {
+  border: none; border-radius: 10px; padding: 10px 14px; font-weight: 600; font-size: 14px;
+  cursor: pointer; color: #fff; background: #2b4257; transition: transform 0.1s, opacity 0.15s;
+}
+button:active { transform: scale(0.96); }
+.btn-primary { background: #f97316; }
+.btn-action { background: #3b82f6; }
+.btn-danger { background: #ef4444; }
+
+#flight-hud { position: fixed; inset: 0; pointer-events: none; z-index: 10; }
+#stamina-bar-wrap {
+  position: fixed; top: 64px; left: 12px; width: 180px;
+  background: rgba(15, 25, 38, 0.72); padding: 6px 10px; border-radius: 10px; font-size: 12px;
+}
+#stamina-fill { background: #facc15; }
+#flight-controls-hint {
+  position: fixed; bottom: 14px; left: 50%; transform: translateX(-50%);
+  background: rgba(15,25,38,0.65); padding: 6px 12px; border-radius: 8px; font-size: 12px; white-space: nowrap;
+}
+#btn-return-nest { position: fixed; top: 64px; right: 12px; pointer-events: auto; }
+
+#touch-controls { display: none; position: fixed; bottom: 24px; left: 24px; right: 24px; justify-content: space-between; align-items: flex-end; pointer-events: none; }
+#joystick-zone {
+  width: 110px; height: 110px; border-radius: 50%;
+  background: rgba(255,255,255,0.12); border: 2px solid rgba(255,255,255,0.3);
+  position: relative; pointer-events: auto;
+}
+#joystick-knob {
+  width: 44px; height: 44px; border-radius: 50%; background: rgba(255,255,255,0.7);
+  position: absolute; left: 33px; top: 33px;
+}
+.touch-btn {
+  width: 82px; height: 82px; border-radius: 50%; background: rgba(249, 115, 22, 0.85);
+  pointer-events: auto; font-size: 15px;
+}
+@media (pointer: coarse) {
+  #touch-controls { display: flex; }
+  #flight-controls-hint { display: none; }
+}
+
+#toast {
+  position: fixed; top: 110px; left: 50%; transform: translateX(-50%);
+  background: rgba(15,25,38,0.9); padding: 8px 16px; border-radius: 20px; font-size: 14px; z-index: 20;
+}

@@ -1,0 +1,75 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no" />
+  <title>Dragon Skies — Prototype 3D</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <canvas id="game-canvas"></canvas>
+
+  <!-- Barre supérieure commune -->
+  <header id="top-bar">
+    <div id="dragon-badge">
+      <span id="dragon-stage">Bébé</span>
+      <span id="dragon-xp">XP : 0</span>
+    </div>
+    <div id="resources">
+      <span>🥩 <b id="res-meat">0</b></span>
+      <span>🍓 <b id="res-fruit">0</b></span>
+      <span>🪙 <b id="res-coins">0</b></span>
+    </div>
+    <div id="quality-wrap">
+      <label for="quality-select">Qualité</label>
+      <select id="quality-select">
+        <option value="low">Bas</option>
+        <option value="medium" selected>Moyen</option>
+        <option value="high">Élevé</option>
+      </select>
+    </div>
+  </header>
+
+  <!-- HUD Mode Vol -->
+  <section id="flight-hud" class="hidden">
+    <div id="stamina-bar-wrap">
+      <span>Endurance</span>
+      <div class="bar"><div id="stamina-fill"></div></div>
+    </div>
+    <div id="flight-controls-hint">
+      ZQSD / WASD / Flèches : diriger • Espace : battre des ailes • Shift : accélérer
+    </div>
+    <button id="btn-return-nest" class="btn-primary">Rentrer au nid</button>
+
+    <!-- Contrôles tactiles -->
+    <div id="touch-controls">
+      <div id="joystick-zone"><div id="joystick-knob"></div></div>
+      <button id="btn-flap" class="touch-btn">Ailes</button>
+    </div>
+  </section>
+
+  <!-- HUD Mode Nid -->
+  <section id="nest-hud">
+    <div id="gauges">
+      <div class="gauge"><span>Faim</span><div class="bar"><div id="g-hunger"></div></div></div>
+      <div class="gauge"><span>Énergie</span><div class="bar"><div id="g-energy"></div></div></div>
+      <div class="gauge"><span>Santé</span><div class="bar"><div id="g-health"></div></div></div>
+      <div class="gauge"><span>Bonheur</span><div class="bar"><div id="g-happiness"></div></div></div>
+      <div class="gauge"><span>Propreté</span><div class="bar"><div id="g-clean"></div></div></div>
+    </div>
+
+    <div id="nest-actions">
+      <button id="btn-feed" class="btn-action">Nourrir (1 🥩)</button>
+      <button id="btn-heal" class="btn-action">Soigner (1 🍓)</button>
+      <button id="btn-play" class="btn-action">Jouer</button>
+      <button id="btn-sleep" class="btn-action">Dormir</button>
+      <button id="btn-fly" class="btn-primary">Partir en vol</button>
+      <button id="btn-reset" class="btn-danger">Réinitialiser</button>
+    </div>
+  </section>
+
+  <div id="toast" class="hidden"></div>
+
+  <script type="module" src="js/main.js"></script>
+</body>
+</html>
