@@ -6,11 +6,14 @@ import { createFlightWorld, createNestWorld, createSkySystem, disposeWorld } fro
 import { createFlightController } from './flight.js';
 import { createNestController } from './nest.js';
 import { getStage, updateUI, showToast } from './ui.js';
+import { createAudioEngine } from './audio.js';
 
 const canvas = document.getElementById('game-canvas');
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 let state = loadState();
+const audio = createAudioEngine(state.audio);
+audio.bindUnlock();
 let mode = 'nest';
 
 const scene = new THREE.Scene();
@@ -29,11 +32,13 @@ scene.add(nestWorld.group);
 const nestCtrl = createNestController(dragon, camera, state);
 const flightCtrl = createFlightController(dragon, camera, state, {
   onCollect: (type) => {
+    audio.playCollect(type);
     const label = type === 'meat' ? '+1 Viande' : type === 'fruit' ? '+1 Fruit' : '+1 Pièce';
     showToast(label);
     dragon.setStageScale(getStage(state.xp).scale);
     saveState(state);
   },
+  onFlap: (boosting) => audio.playFlap(boosting ? 1.25 : 1),
 });
 nestCtrl.enter();
 
@@ -75,9 +80,24 @@ function setMode(next) {
     nestWorld = createNestWorld(state.quality);
     scene.add(nestWorld.group);
     nestCtrl.enter();
+    audio.setWind(0.08);
     saveState(state);
   }
 }
+
+// Bouton muet audio
+const btnAudioToggle = document.getElementById('btn-audio-toggle');
+function syncAudioToggle() {
+  btnAudioToggle.textContent = state.audio.muted ? '🔇' : '🔊';
+  btnAudioToggle.setAttribute('aria-label', state.audio.muted ? 'Réactiver le son' : 'Couper le son');
+}
+syncAudioToggle();
+btnAudioToggle.onclick = () => {
+  state.audio.muted = !state.audio.muted;
+  audio.setMuted(state.audio.muted);
+  syncAudioToggle();
+  saveState(state);
+};
 
 // Boutons UI
 document.getElementById('btn-fly').onclick = () => setMode('flight');
@@ -132,6 +152,13 @@ window.addEventListener('resize', resize);
 resize();
 canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); showToast('Contexte WebGL perdu'); });
 
+// Sauvegarde automatique périodique et à la fermeture/masquage de la page
+setInterval(() => saveState(state), 15000);
+window.addEventListener('pagehide', () => saveState(state));
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) saveState(state);
+});
+
 // Boucle principale
 let lastTime = performance.now();
 function loop(now) {
@@ -149,6 +176,7 @@ function loop(now) {
   let staminaPct = 100;
   if (mode === 'flight') {
     const res = flightCtrl.update(dt, flightWorld.collectibles);
+    audio.setWind(res.speedRatio);
     flightWorld.updateParticles(dt);
     staminaPct = res.staminaPct;
   } else {
