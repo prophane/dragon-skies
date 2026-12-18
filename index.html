@@ -2,7 +2,7 @@
 <html lang="fr">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <title>Dragon Skies — Prototype 3D</title>
   <link rel="stylesheet" href="style.css" />
 </head>
@@ -29,6 +29,7 @@
       </select>
     </div>
     <button id="btn-audio-toggle" type="button" aria-label="Couper le son">🔊</button>
+    <button id="btn-pause" type="button" aria-label="Pause">⏸</button>
   </header>
 
   <!-- Panneau de quête actif -->
@@ -82,6 +83,79 @@
   </section>
 
   <div id="toast" class="hidden"></div>
+
+  <!-- Menu principal -->
+  <section id="menu-overlay" class="hidden" role="dialog" aria-modal="true" aria-labelledby="menu-title">
+    <div class="overlay-card menu-card">
+      <h1 id="menu-title">Dragon Skies</h1>
+      <p id="menu-subtitle" class="overlay-subtitle">Éleveur et voleur de dragon 3D</p>
+      <div class="overlay-actions">
+        <button id="btn-menu-play" type="button">Jouer</button>
+        <button id="btn-menu-continue" class="btn-primary" type="button">Continuer</button>
+        <button id="btn-menu-new" type="button">Nouvelle partie</button>
+      </div>
+      <div class="overlay-row">
+        <label for="menu-quality-select">Qualité</label>
+        <select id="menu-quality-select">
+          <option value="low">Bas</option>
+          <option value="medium" selected>Moyen</option>
+          <option value="high">Élevé</option>
+        </select>
+      </div>
+      <button id="btn-menu-credits" type="button">Crédits</button>
+      <div id="menu-credits" class="hidden">
+        <p>Three.js r160 • Audio WebAudio procédural • Prototype personnel</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- Menu pause -->
+  <section id="pause-overlay" class="hidden" role="dialog" aria-modal="true" aria-labelledby="pause-title">
+    <div class="overlay-card pause-card">
+      <h2 id="pause-title">Pause</h2>
+      <div class="overlay-actions">
+        <button id="btn-pause-resume" class="btn-primary" type="button">Reprendre</button>
+      </div>
+      <div class="pause-settings">
+        <button id="btn-pause-mute" type="button">Couper le son</button>
+        <label class="slider-row" for="pause-master">
+          <span>Volume général</span>
+          <input type="range" id="pause-master" min="0" max="100" step="1" value="100" />
+        </label>
+        <label class="slider-row" for="pause-sfx">
+          <span>Effets</span>
+          <input type="range" id="pause-sfx" min="0" max="100" step="1" value="100" />
+        </label>
+        <label class="slider-row" for="pause-ambient">
+          <span>Ambiance</span>
+          <input type="range" id="pause-ambient" min="0" max="100" step="1" value="100" />
+        </label>
+      </div>
+      <div class="overlay-actions">
+        <button id="btn-pause-quit" class="btn-danger" type="button">Quitter vers le menu</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- Bannière tutoriel -->
+  <aside id="tutorial-banner" class="hidden" role="status" aria-live="polite">
+    <div class="tutorial-header">
+      <span id="tutorial-step"></span>
+      <button id="btn-tutorial-skip" type="button">Passer</button>
+    </div>
+    <p id="tutorial-text"></p>
+    <div class="tutorial-footer">
+      <button id="btn-tutorial-next" class="btn-primary" type="button">Suivant</button>
+    </div>
+  </aside>
+
+  <!-- Conseil d'orientation portrait mobile -->
+  <div id="rotate-hint" class="hidden" role="dialog" aria-modal="true">
+    <div class="overlay-card rotate-card">
+      <p>Passe en paysage pour jouer confortablement</p>
+      <button id="btn-dismiss-rotate" class="btn-primary" type="button">Jouer en portrait</button>
+    </div>
+  </div>
 
   <script type="module" src="js/main.js"></script>
 </body>

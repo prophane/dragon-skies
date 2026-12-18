@@ -1,5 +1,6 @@
-* { box-sizing: border-box; margin: 0; padding: 0; user-select: none; -webkit-user-select: none; }
-html, body { width: 100%; height: 100%; overflow: hidden; font-family: system-ui, -apple-system, sans-serif; background: #1e2a38; color: #fff; }
+* { box-sizing: border-box; margin: 0; padding: 0; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+html, body { width: 100%; height: 100%; overflow: hidden; font-family: system-ui, -apple-system, sans-serif; background: #1e2a38; color: #fff; touch-action: none; overscroll-behavior: none; }
+input[type="range"] { touch-action: pan-x; }
 #game-canvas { position: fixed; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; }
 
 .hidden { display: none !important; }
@@ -83,16 +84,28 @@ button:disabled:active { transform: none; }
   width: 82px; height: 82px; border-radius: 50%; background: rgba(249, 115, 22, 0.85);
   pointer-events: auto; font-size: 15px;
 }
-@media (pointer: coarse) {
-  #touch-controls { display: flex; }
+@media (pointer: coarse), (hover: none) {
+  #touch-controls {
+    display: flex;
+    bottom: calc(24px + env(safe-area-inset-bottom, 0px));
+    left: calc(24px + env(safe-area-inset-left, 0px));
+    right: calc(24px + env(safe-area-inset-right, 0px));
+  }
   #flight-controls-hint { display: none; }
+  button { min-width: 44px; min-height: 44px; }
+  #joystick-zone { width: 120px; height: 120px; }
+  #joystick-knob { left: 38px; top: 38px; }
+  #btn-flap { width: 88px; height: 88px; }
 }
 
 @media (max-width: 700px), (pointer: coarse) {
+  #top-bar #quality-wrap { display: none; }
+  #btn-return-nest { z-index: 14; top: calc(58px + env(safe-area-inset-top, 0px)); }
   #quest-panel { max-width: 180px; width: 175px; padding: 6px 8px; font-size: 11px; }
   #quest-reward { font-size: 11px; }
   #nest-shop { gap: 4px; }
   .btn-shop { padding: 6px 8px; font-size: 12px; }
+  .btn-shop, .btn-action { min-height: 44px; }
 }
 
 #toast {
@@ -101,3 +114,230 @@ button:disabled:active { transform: none; }
 }
 #toast.toast-quest { background: rgba(20, 83, 45, 0.94); }
 #toast.toast-danger { background: rgba(127, 29, 29, 0.94); }
+
+/* Masquage des HUD lorsque le menu principal est ouvert */
+body.menu-open #top-bar,
+body.menu-open #quest-panel,
+body.menu-open #nest-hud,
+body.menu-open #flight-hud {
+  display: none;
+}
+
+/* Overlays plein écran centrés */
+#menu-overlay,
+#pause-overlay,
+#rotate-hint {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+}
+
+#pause-overlay,
+#rotate-hint {
+  background: rgba(15, 25, 38, 0.65);
+  backdrop-filter: blur(8px);
+}
+
+/* Le menu principal laisse voir le diorama en arrière-plan */
+#menu-overlay {
+  z-index: 40;
+  background: transparent;
+  overflow-y: auto;
+  touch-action: pan-y;
+  overscroll-behavior: contain;
+}
+
+#pause-overlay {
+  z-index: 35;
+  overflow-y: auto;
+  touch-action: pan-y;
+  overscroll-behavior: contain;
+}
+
+#rotate-hint {
+  z-index: 45;
+  display: none;
+  text-align: center;
+}
+
+/* Cartes sombres internes des overlays */
+.overlay-card {
+  width: 100%;
+  max-width: 380px;
+  background: rgba(15, 25, 38, 0.84);
+  backdrop-filter: blur(8px);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 18px;
+  padding: 22px 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  text-align: center;
+  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.45);
+}
+
+#menu-title,
+#pause-title {
+  font-size: clamp(26px, 5vw, 34px);
+  font-weight: 800;
+  letter-spacing: 0.4px;
+}
+
+.overlay-subtitle {
+  font-size: 14px;
+  color: rgba(241, 245, 249, 0.82);
+  margin-top: -6px;
+}
+
+.overlay-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.overlay-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  font-size: 14px;
+}
+
+#menu-quality-select {
+  background: #223447;
+  color: #fff;
+  border: 1px solid #4f6d8a;
+  border-radius: 8px;
+  padding: 6px 10px;
+  font-size: 14px;
+}
+
+#menu-credits {
+  background: rgba(255, 255, 255, 0.06);
+  border-radius: 10px;
+  padding: 10px 12px;
+  font-size: 12px;
+  line-height: 1.45;
+  color: rgba(241, 245, 249, 0.88);
+}
+
+.pause-settings {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.05);
+}
+
+.slider-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  font-size: 13px;
+}
+
+.slider-row input[type="range"] {
+  width: 52%;
+  accent-color: #f97316;
+}
+
+/* Bannière tutoriel */
+#tutorial-banner {
+  position: fixed;
+  top: calc(64px + env(safe-area-inset-top, 0px));
+  left: 50%;
+  transform: translateX(-50%);
+  width: min(92vw, 420px);
+  z-index: 25;
+  background: rgba(15, 25, 38, 0.88);
+  backdrop-filter: blur(8px);
+  border: 1px solid rgba(250, 204, 21, 0.4);
+  border-radius: 14px;
+  padding: 12px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.4);
+}
+
+.tutorial-header,
+.tutorial-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.tutorial-footer {
+  justify-content: flex-end;
+}
+
+#tutorial-step {
+  font-size: 12px;
+  font-weight: 700;
+  color: #facc15;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+}
+
+#tutorial-text {
+  font-size: 14px;
+  line-height: 1.4;
+  color: #f1f5f9;
+}
+
+#btn-tutorial-skip {
+  padding: 6px 10px;
+  font-size: 12px;
+  background: rgba(255, 255, 255, 0.12);
+}
+
+/* Contour lumineux temporaire pour le tutoriel */
+.tutorial-focus {
+  outline: 2px solid #facc15;
+  outline-offset: 2px;
+  animation: tutorial-focus-pulse 1.2s ease-in-out infinite alternate;
+}
+
+@keyframes tutorial-focus-pulse {
+  from {
+    outline-color: rgba(250, 204, 21, 0.55);
+    box-shadow: 0 0 0 0 rgba(250, 204, 21, 0.25);
+  }
+  to {
+    outline-color: #facc15;
+    box-shadow: 0 0 14px 3px rgba(250, 204, 21, 0.55);
+  }
+}
+
+/* Paysage compact sur mobile */
+@media (orientation: landscape) and (max-height: 500px) {
+  #stamina-bar-wrap { top: 106px; right: 12px; left: auto; }
+  #gauges { grid-template-columns: repeat(5, minmax(0, 1fr)); padding: 6px 10px; gap: 6px; }
+  #menu-overlay,
+  #pause-overlay {
+    max-height: 92dvh;
+    overflow-y: auto;
+    align-items: flex-start;
+  }
+  .overlay-card {
+    max-height: 92dvh;
+    overflow-y: auto;
+  }
+}
+
+/* Conseil de rotation en portrait sur petit écran tactile */
+@media (pointer: coarse) and (orientation: portrait) and (max-width: 600px) {
+  #rotate-hint { display: flex; }
+  body.dismiss-rotate-hint #rotate-hint { display: none; }
+  #touch-controls {
+    bottom: calc(14px + env(safe-area-inset-bottom, 0px));
+    left: calc(14px + env(safe-area-inset-left, 0px));
+    right: calc(14px + env(safe-area-inset-right, 0px));
+  }
+}
