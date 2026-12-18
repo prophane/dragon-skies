@@ -174,10 +174,12 @@ btnAudioToggle.onclick = () => {
   if (sessionStarted) saveState(state);
 };
 
-// Multijoueur LAN (initialisé à l'entrée en jeu uniquement)
+// Multijoueur LAN (actif dès le menu si la case est cochée)
 const menuPlayerNameInput = document.getElementById('menu-player-name');
 const menuMultiplayerCheckbox = document.getElementById('menu-multiplayer');
 const playersPanel = document.getElementById('players-panel');
+const playersTitle = document.getElementById('players-title');
+const playersStatus = document.getElementById('players-status');
 const playersList = document.getElementById('players-list');
 
 if (menuPlayerNameInput) {
@@ -190,7 +192,7 @@ if (menuPlayerNameInput) {
 let net = null;
 let latestPlayers = [];
 const localSnapshot = {
-  mode: 'nest',
+  mode: 'menu',
   x: 0,
   y: 0,
   z: 0,
@@ -209,36 +211,89 @@ function colorFromId(id) {
   return `hsl(${hue}, 78%, 60%)`;
 }
 
+function formatPlayerMode(playerMode) {
+  if (playerMode === 'flight') return 'en vol';
+  if (playerMode === 'menu') return 'au menu';
+  return 'au nid';
+}
+
+function createPlayerRow({ id, name, modeLabel, isSelf = false }) {
+  const li = document.createElement('li');
+  if (isSelf) li.className = 'player-self';
+
+  const dot = document.createElement('span');
+  dot.className = 'player-dot';
+  dot.style.background = colorFromId(id);
+
+  const rawName = typeof name === 'string' && name.trim() ? name.trim() : 'Dragon';
+  const truncated = rawName.length > 16 ? `${rawName.slice(0, 15)}…` : rawName;
+  const nameEl = document.createElement('span');
+  nameEl.className = 'player-name';
+  nameEl.textContent = isSelf ? `${truncated} (toi)` : truncated;
+  nameEl.title = rawName;
+
+  const modeEl = document.createElement('span');
+  modeEl.className = 'player-mode';
+  modeEl.textContent = modeLabel;
+
+  li.append(dot, nameEl, modeEl);
+  return li;
+}
+
 function renderPlayersList(players) {
   if (!playersPanel || !playersList) return;
-  const list = Array.isArray(players) ? players : [];
-  if (list.length === 0) {
+  const enabled = Boolean(menuMultiplayerCheckbox?.checked);
+  const status = net ? net.getStatus() : 'offline';
+
+  if (playersStatus) {
+    const isOnline = status === 'online';
+    playersStatus.textContent = isOnline ? 'connecté' : 'hors ligne';
+    playersStatus.classList.toggle('online', isOnline);
+  }
+
+  if (!enabled || !net || status === 'offline') {
     playersList.textContent = '';
+    if (playersTitle) playersTitle.textContent = 'Joueurs';
     playersPanel.classList.add('hidden');
     return;
   }
-  playersList.textContent = '';
-  for (const player of list) {
-    const li = document.createElement('li');
 
-    const dot = document.createElement('span');
-    dot.className = 'player-dot';
-    dot.style.background = colorFromId(player.id);
+  const list = Array.isArray(players) ? players : [];
+  const selfId = net.getId?.() ?? null;
+  const others = list.filter((p) => p && typeof p.id === 'string' && p.id !== selfId);
 
-    const rawName = typeof player.name === 'string' && player.name.trim() ? player.name.trim() : 'Dragon';
-    const displayName = rawName.length > 16 ? `${rawName.slice(0, 15)}…` : rawName;
-    const nameEl = document.createElement('span');
-    nameEl.className = 'player-name';
-    nameEl.textContent = displayName;
-    nameEl.title = rawName;
-
-    const modeEl = document.createElement('span');
-    modeEl.className = 'player-mode';
-    modeEl.textContent = player.mode === 'flight' ? 'en vol' : 'au nid';
-
-    li.append(dot, nameEl, modeEl);
-    playersList.appendChild(li);
+  if (playersTitle) {
+    playersTitle.textContent = `Joueurs (${1 + others.length})`;
   }
+
+  playersList.textContent = '';
+  const selfMode = appPhase === 'menu' ? 'menu' : (appPhase === 'paused' ? 'nest' : mode);
+  playersList.appendChild(
+    createPlayerRow({
+      id: selfId || net.getName(),
+      name: net.getName(),
+      modeLabel: formatPlayerMode(selfMode),
+      isSelf: true,
+    })
+  );
+
+  if (others.length === 0) {
+    const emptyLi = document.createElement('li');
+    emptyLi.className = 'empty';
+    emptyLi.textContent = 'Aucun autre joueur connecté';
+    playersList.appendChild(emptyLi);
+  } else {
+    for (const player of others) {
+      playersList.appendChild(
+        createPlayerRow({
+          id: player.id,
+          name: player.name,
+          modeLabel: formatPlayerMode(player.mode),
+        })
+      );
+    }
+  }
+
   playersPanel.classList.remove('hidden');
 }
 
@@ -253,14 +308,20 @@ function stopMultiplayer() {
 }
 
 function startMultiplayer() {
-  stopMultiplayer();
   if (!menuMultiplayerCheckbox?.checked) {
+    stopMultiplayer();
     return;
   }
   const playerName = savePlayerName(menuPlayerNameInput ? menuPlayerNameInput.value : loadPlayerName());
   if (menuPlayerNameInput) {
     menuPlayerNameInput.value = playerName;
   }
+  // Conserver la connexion existante si déjà active avec le même pseudo
+  if (net && net.getStatus() !== 'offline' && net.getName() === playerName) {
+    renderPlayersList(latestPlayers);
+    return;
+  }
+  stopMultiplayer();
   net = createNetClient({
     name: playerName,
     onPlayers: (players) => {
@@ -271,12 +332,31 @@ function startMultiplayer() {
       if (status === 'offline') {
         latestPlayers = [];
         remotes.disposeAll();
-        renderPlayersList([]);
       }
+      renderPlayersList(latestPlayers);
     },
   });
+  if (appPhase === 'menu') {
+    localSnapshot.mode = 'menu';
+    localSnapshot.x = 0;
+    localSnapshot.y = 0;
+    localSnapshot.z = 0;
+    localSnapshot.yaw = 0;
+    localSnapshot.pitch = 0;
+    localSnapshot.scale = 1;
+    net.sendState(localSnapshot);
+  }
   net.start();
+  renderPlayersList(latestPlayers);
 }
+
+menuMultiplayerCheckbox?.addEventListener('change', () => {
+  if (menuMultiplayerCheckbox.checked) {
+    startMultiplayer();
+  } else {
+    stopMultiplayer();
+  }
+});
 
 // Menu principal et pause
 let lastTime = performance.now();
@@ -460,6 +540,7 @@ menuOverlay.classList.remove('hidden');
 document.body.classList.add('menu-open');
 syncMenuButtons({ hasSave });
 updateUI(state, mode, 100, appPhase);
+startMultiplayer();
 
 document.getElementById('btn-menu-play').onclick = () => startGame('play');
 document.getElementById('btn-menu-continue').onclick = () => startGame('continue');
@@ -482,7 +563,9 @@ document.getElementById('btn-pause').onclick = () => {
 };
 document.getElementById('btn-pause-resume').onclick = () => setPaused(false);
 document.getElementById('btn-pause-quit').onclick = () => {
-  stopMultiplayer();
+  if (!menuMultiplayerCheckbox?.checked) {
+    stopMultiplayer();
+  }
   resetNewGameConfirm();
   pauseOverlay.classList.add('hidden');
   clearTutorialFocus();
@@ -500,6 +583,7 @@ document.getElementById('btn-pause-quit').onclick = () => {
   menuOverlay.classList.remove('hidden');
   document.body.classList.add('menu-open');
   updateUI(state, mode, 100, appPhase);
+  renderPlayersList(latestPlayers);
 };
 
 document.getElementById('btn-pause-mute').onclick = () => {
@@ -691,6 +775,31 @@ document.addEventListener('visibilitychange', () => {
   }
 });
 
+// Synchronisation réseau à chaque image selon la phase courante
+function syncNetworkFrame(dt) {
+  if (!net || net.getStatus() === 'offline') return;
+  if (appPhase === 'menu') {
+    localSnapshot.mode = 'menu';
+    localSnapshot.x = 0;
+    localSnapshot.y = 0;
+    localSnapshot.z = 0;
+    localSnapshot.yaw = 0;
+    localSnapshot.pitch = 0;
+    localSnapshot.scale = 1;
+  } else {
+    // En pause, conserver la position courante au nid pour éviter l'expiration TTL
+    localSnapshot.mode = appPhase === 'paused' ? 'nest' : mode;
+    localSnapshot.x = dragon.root.position.x;
+    localSnapshot.y = dragon.root.position.y;
+    localSnapshot.z = dragon.root.position.z;
+    localSnapshot.yaw = dragon.root.rotation.y;
+    localSnapshot.pitch = -dragon.root.rotation.x / 0.6;
+    localSnapshot.scale = getStage(state.xp).scale;
+  }
+  net.sendState(localSnapshot);
+  remotes.update(latestPlayers, net.getId?.() ?? null, dt);
+}
+
 // Boucle principale
 function loop(now) {
   requestAnimationFrame(loop);
@@ -698,6 +807,7 @@ function loop(now) {
   lastTime = now;
 
   if (appPhase !== 'playing') {
+    syncNetworkFrame(dt);
     renderer.render(scene, camera);
     return;
   }
@@ -730,17 +840,7 @@ function loop(now) {
   updateUI(state, mode, staminaPct, appPhase);
   notifyValidatedQuests(flightValidated);
 
-  if (net && net.getStatus() !== 'offline') {
-    localSnapshot.mode = mode;
-    localSnapshot.x = dragon.root.position.x;
-    localSnapshot.y = dragon.root.position.y;
-    localSnapshot.z = dragon.root.position.z;
-    localSnapshot.yaw = dragon.root.rotation.y;
-    localSnapshot.pitch = -dragon.root.rotation.x / 0.6;
-    localSnapshot.scale = getStage(state.xp).scale;
-    net.sendState(localSnapshot);
-    remotes.update(latestPlayers, net.getId?.() ?? null, dt);
-  }
+  syncNetworkFrame(dt);
 
   renderer.render(scene, camera);
 }

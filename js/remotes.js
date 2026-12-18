@@ -4,6 +4,36 @@ const LABEL_WIDTH = 256;
 const LABEL_HEIGHT = 64;
 const FLIGHT_ANIM_OPTS = { flapSpeed: 6, glide: false };
 const NEST_ANIM_OPTS = { flapSpeed: 2.2, glide: true };
+const NEST_OFFSET_RADIUS = 2.2;
+const TELEPORT_THRESHOLD_SQ = 40 * 40;
+const LERP_SPEED = 8;
+
+/**
+ * Calcule un angle stable en radians à partir de l'identifiant du joueur.
+ * @param {string} id
+ * @returns {number}
+ */
+function hashAngleFromId(id) {
+  let hash = 0;
+  for (let i = 0; i < id.length; i++) {
+    hash = ((hash << 5) - hash + id.charCodeAt(i)) | 0;
+  }
+  return ((Math.abs(hash) % 360) * Math.PI) / 180;
+}
+
+/**
+ * Interpole linéairement deux angles (en radians) par le chemin le plus court.
+ * @param {number} current
+ * @param {number} target
+ * @param {number} alpha
+ * @returns {number}
+ */
+function lerpAngle(current, target, alpha) {
+  let diff = (target - current) % (Math.PI * 2);
+  if (diff > Math.PI) diff -= Math.PI * 2;
+  else if (diff < -Math.PI) diff += Math.PI * 2;
+  return current + diff * alpha;
+}
 
 /**
  * Retourne un nombre fini ou une valeur de repli.
@@ -111,9 +141,11 @@ function disposeMaterial(material) {
  */
 export function createRemotePlayers(scene, helpers = {}) {
   const { createDragon, getStageScale } = helpers;
-  /** @type {Map<string, { root: THREE.Group, dragon: any, label: THREE.Sprite, lastMode: string }>} */
+  /** @type {Map<string, { root: THREE.Group, dragon: any, label: THREE.Sprite, lastMode: string, hasPose: boolean, nestAngle: number }>} */
   const entries = new Map();
   const activeIds = new Set();
+  // Vecteur réutilisé à chaque image pour éviter toute allocation par frame
+  const targetPos = new THREE.Vector3();
 
   function disposeEntry(entry) {
     scene.remove(entry.root);
@@ -145,6 +177,8 @@ export function createRemotePlayers(scene, helpers = {}) {
       dragon,
       label,
       lastMode: 'nest',
+      hasPose: false,
+      nestAngle: hashAngleFromId(player.id),
     };
   }
 
@@ -156,11 +190,16 @@ export function createRemotePlayers(scene, helpers = {}) {
    */
   function update(players, selfId, dt) {
     const list = Array.isArray(players) ? players : [];
+    const alpha = Math.min(1, Math.max(0, dt) * LERP_SPEED);
     activeIds.clear();
 
     for (let i = 0; i < list.length; i++) {
       const player = list[i];
       if (!player || typeof player.id !== 'string' || player.id === selfId) {
+        continue;
+      }
+      // Les joueurs restés au menu sont listés mais ne doivent pas apparaître au nid
+      if (player.mode === 'menu') {
         continue;
       }
 
@@ -171,22 +210,41 @@ export function createRemotePlayers(scene, helpers = {}) {
         entries.set(player.id, entry);
       }
 
-      entry.root.position.set(
-        finiteOr(player.x, 0),
-        finiteOr(player.y, 0),
-        finiteOr(player.z, 0)
-      );
+      const mode = player.mode === 'flight' ? 'flight' : 'nest';
+      const baseX = finiteOr(player.x, 0);
+      const baseY = finiteOr(player.y, 0);
+      const baseZ = finiteOr(player.z, 0);
+
+      // Décalage circulaire au nid pour éviter la superposition des dragons
+      if (mode !== 'flight') {
+        targetPos.set(
+          baseX + Math.cos(entry.nestAngle) * NEST_OFFSET_RADIUS,
+          baseY,
+          baseZ + Math.sin(entry.nestAngle) * NEST_OFFSET_RADIUS
+        );
+      } else {
+        targetPos.set(baseX, baseY, baseZ);
+      }
 
       const yaw = finiteOr(player.yaw, 0);
       const pitch = finiteOr(player.pitch, 0);
-      entry.root.rotation.y = yaw;
-      entry.root.rotation.x = -pitch * 0.6;
+      const targetRotX = -pitch * 0.6;
+
+      if (!entry.hasPose || entry.root.position.distanceToSquared(targetPos) > TELEPORT_THRESHOLD_SQ) {
+        entry.root.position.copy(targetPos);
+        entry.root.rotation.y = yaw;
+        entry.root.rotation.x = targetRotX;
+        entry.hasPose = true;
+      } else {
+        entry.root.position.lerp(targetPos, alpha);
+        entry.root.rotation.y = lerpAngle(entry.root.rotation.y, yaw, alpha);
+        entry.root.rotation.x = entry.root.rotation.x + (targetRotX - entry.root.rotation.x) * alpha;
+      }
 
       const rawScale = finiteOr(player.scale, 1);
       const scale = typeof getStageScale === 'function' ? getStageScale(rawScale) : rawScale;
       entry.dragon.setStageScale(scale);
 
-      const mode = player.mode === 'flight' ? 'flight' : 'nest';
       entry.lastMode = mode;
       entry.dragon.animate(dt, mode === 'flight' ? FLIGHT_ANIM_OPTS : NEST_ANIM_OPTS);
     }
