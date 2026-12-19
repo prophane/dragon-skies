@@ -27,6 +27,11 @@ export const CONFIG = {
     { id: 'adult',  label: 'Adulte', minXp: 160, scale: 1.25 },
     { id: 'elder',  label: 'Ancien', minXp: 320, scale: 1.5  },
   ],
+  // Paramètres de croissance continue entre les paliers d'XP
+  GROWTH: {
+    enabled: true,
+    maxScale: 1.75,
+  },
   FLIGHT: {
     baseSpeed: 28,
     boostSpeed: 48,
