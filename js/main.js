@@ -5,7 +5,7 @@ import { createDragon } from './dragon.js';
 import { createFlightWorld, createNestWorld, createSkySystem, disposeWorld } from './world.js';
 import { createFlightController } from './flight.js';
 import { createNestController } from './nest.js';
-import { getStage, updateUI, showToast, syncMenuButtons, syncPauseAudio, renderTutorial, focusTutorial } from './ui.js';
+import { getStage, getStageScale, updateUI, showToast, syncMenuButtons, syncPauseAudio, renderTutorial, focusTutorial } from './ui.js';
 import { createAudioEngine } from './audio.js';
 import { ensureActiveQuest, checkStateQuests, recordQuestEvent } from './quests.js';
 import { createNetClient, loadPlayerName, savePlayerName } from './net.js';
@@ -37,7 +37,7 @@ const sky = createSkySystem(scene, state.quality, renderer);
 const camera = new THREE.PerspectiveCamera(60, window.innerWidth / window.innerHeight, 0.5, 650);
 
 const dragon = createDragon();
-dragon.setStageScale(getStage(state.xp).scale);
+dragon.setStageScale(getStageScale(state.xp));
 scene.add(dragon.root);
 const remotes = createRemotePlayers(scene, { createDragon, getStageScale: (scale) => scale });
 
@@ -57,7 +57,7 @@ function notifyValidatedQuests(validated) {
       : `Quête terminée : ${q.title}`;
     showToast(msg, { important: true, variant: 'quest' });
   }
-  dragon.setStageScale(getStage(state.xp).scale);
+  dragon.setStageScale(getStageScale(state.xp));
   audio.playQuestComplete();
   if (sessionStarted) saveState(state);
   if (tutorialStep === 3) finishTutorial();
@@ -77,7 +77,7 @@ const flightCtrl = createFlightController(dragon, camera, state, {
     audio.playCollect(type);
     const label = type === 'meat' ? '+1 Viande' : type === 'fruit' ? '+1 Fruit' : '+1 Pièce';
     showToast(label);
-    dragon.setStageScale(getStage(state.xp).scale);
+    dragon.setStageScale(getStageScale(state.xp));
     const validated = recordQuestEvent(state, `collect_${type}`, 1);
     const stateValidated = checkStateQuests(state);
     if (stateValidated.length > 0) validated.push(...stateValidated);
@@ -385,7 +385,7 @@ function startGame(startKind) {
     state.quality = chosenQuality;
   }
   ensureActiveQuest(state);
-  dragon.setStageScale(getStage(state.xp).scale);
+  dragon.setStageScale(getStageScale(state.xp));
   qualitySelect.value = chosenQuality;
   menuQualitySelect.value = chosenQuality;
   applyQuality(chosenQuality, { persist: false });
@@ -640,7 +640,7 @@ document.getElementById('btn-feed').onclick = () => {
   state.resources.meat -= 1;
   state.gauges.hunger = Math.min(100, state.gauges.hunger + 25);
   state.xp += 8;
-  dragon.setStageScale(getStage(state.xp).scale);
+  dragon.setStageScale(getStageScale(state.xp));
   showToast('Miam ! +8 XP');
   const validated = recordQuestEvent(state, 'feed_dragon', 1);
   const stateValidated = checkStateQuests(state);
@@ -661,7 +661,7 @@ document.getElementById('btn-play').onclick = () => {
   state.gauges.happiness = Math.min(100, state.gauges.happiness + 20);
   state.gauges.energy = Math.max(0, state.gauges.energy - 10);
   state.xp += 4;
-  dragon.setStageScale(getStage(state.xp).scale);
+  dragon.setStageScale(getStageScale(state.xp));
   showToast('Le dragon est ravi !');
   if (!notifyValidatedQuests(checkStateQuests(state))) saveState(state);
 };
@@ -669,7 +669,7 @@ document.getElementById('btn-clean').onclick = () => {
   state.gauges.clean = Math.min(100, state.gauges.clean + 40);
   state.gauges.happiness = Math.min(100, state.gauges.happiness + 5);
   state.xp += 2;
-  dragon.setStageScale(getStage(state.xp).scale);
+  dragon.setStageScale(getStageScale(state.xp));
   showToast('Dragon tout propre !');
   if (!notifyValidatedQuests(checkStateQuests(state))) saveState(state);
 };
@@ -702,7 +702,7 @@ document.getElementById('btn-upgrade-stamina').onclick = () => {
 document.getElementById('btn-reset').onclick = () => {
   Object.assign(state, resetState(), { quality: state.quality, audio: { ...state.audio } });
   ensureActiveQuest(state);
-  dragon.setStageScale(getStage(state.xp).scale);
+  dragon.setStageScale(getStageScale(state.xp));
   qualitySelect.value = state.quality;
   applyQuality(state.quality);
   sky.setQuality(state.quality);

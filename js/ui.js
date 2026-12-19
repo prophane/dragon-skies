@@ -7,6 +7,34 @@ export function getStage(xp) {
   return current;
 }
 
+// Calcule l'échelle continue du dragon par interpolation linéaire entre paliers d'XP
+export function getStageScale(xp) {
+  const stages = CONFIG.STAGES;
+  const fallbackScale = Number.isFinite(stages?.[0]?.scale) ? stages[0].scale : 1;
+  if (!Number.isFinite(xp) || !stages || stages.length === 0) return fallbackScale;
+
+  let idx = 0;
+  for (let i = 0; i < stages.length; i++) {
+    if (xp >= stages[i].minXp) idx = i;
+  }
+
+  const current = stages[idx];
+  let scale = current.scale;
+
+  if (CONFIG.GROWTH?.enabled && idx + 1 < stages.length) {
+    const next = stages[idx + 1];
+    const span = next.minXp - current.minXp;
+    if (span > 0) {
+      const t = Math.max(0, Math.min(1, (xp - current.minXp) / span));
+      scale = current.scale + (next.scale - current.scale) * t;
+    }
+  }
+
+  const maxScale = CONFIG.GROWTH?.maxScale;
+  if (Number.isFinite(maxScale)) scale = Math.min(scale, maxScale);
+  return Number.isFinite(scale) ? scale : fallbackScale;
+}
+
 function getGaugeColor(pct) {
   if (pct >= 40) return '#4ade80';
   if (pct >= 20) return '#facc15';
